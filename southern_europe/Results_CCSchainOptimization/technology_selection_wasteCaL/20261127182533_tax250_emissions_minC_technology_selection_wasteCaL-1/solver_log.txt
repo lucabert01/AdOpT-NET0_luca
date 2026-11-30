@@ -1,0 +1,83 @@
+
+Gurobi 13.0.3 (win64) logging started Fri Nov 27 18:25:36 2026
+
+Set parameter LogFile to value "Results_CCSchainOptimization\technology_selection_wasteCaL\20261127182533_tax250_emissions_minC_technology_selection_wasteCaL-1\solver_log.txt"
+Set parameter TimeLimit to value 194400
+Set parameter MIPGap to value 0.015
+Set parameter MIPFocus to value 0
+Set parameter Threads to value 5
+Set parameter NodefileStart to value 60
+Set parameter Method to value -1
+Set parameter Heuristics to value 0.05
+Set parameter Presolve to value -1
+Set parameter BranchDir to value 0
+Set parameter LPWarmStart to value 0
+Set parameter IntFeasTol to value 1e-05
+Set parameter FeasibilityTol to value 1e-06
+Set parameter Cuts to value -1
+Set parameter NumericFocus to value 0
+Gurobi Optimizer version 13.0.3 build v13.0.3rc0 (win64 - Windows Server 2019.0 (17763.2))
+
+CPU model: Intel(R) Xeon(R) Silver 4210 CPU @ 2.20GHz, instruction set [SSE2|AVX|AVX2|AVX512]
+Thread count: 40 physical cores, 40 logical processors, using up to 5 threads
+
+Non-default parameters:
+TimeLimit  194400
+MIPGap  0.015
+LPWarmStart  0
+NodefileStart  60
+Threads  5
+
+Optimize a model with 1626372 rows, 1560317 columns and 3726505 nonzeros (Min)
+Model fingerprint: 0x4df1b9f0
+Model has 1 linear objective coefficients
+Model has 46 SOS constraints
+Variable types: 1553891 continuous, 6426 integer (6426 binary)
+Coefficient statistics:
+  Matrix range     [1e-03, 8e+07]
+  Objective range  [1e+00, 1e+00]
+  Bounds range     [1e+00, 3e+10]
+  RHS range        [7e-01, 4e+07]
+Warning: Model contains large bounds
+         Consider reformulating model or setting NumericFocus parameter
+         to avoid numerical issues.
+
+Processing user MIP start: 0 nodes explored in subMIP, total elapsed time 6s
+User MIP start produced solution with objective 3.54981e+06 (6.56s)
+User MIP start produced solution with objective 3.54981e+06 (7.09s)
+Loaded user MIP start with objective 3.54981e+06
+Processed MIP start in 7.14 seconds (1.33 work units)
+
+Presolve removed 1424604 rows and 1381046 columns
+Presolve time: 4.21s
+Presolved: 201768 rows, 179271 columns, 590753 nonzeros
+Variable types: 175882 continuous, 3389 integer (3389 binary)
+Performing another presolve...
+Presolve removed 171712 rows and 86841 columns
+Presolve time: 4.06s
+Found heuristic solution: objective 3549253.1914
+Performing another presolve...
+Presolve removed 4166 rows and 57305 columns
+Presolve time: 2.21s
+Found heuristic solution: objective 3545833.9454
+
+Root simplex log...
+
+Iteration    Objective       Primal Inf.    Dual Inf.      Time
+       0    4.8853806e+05   6.275938e+05   0.000000e+00     27s
+
+Root relaxation: interrupted, 10724 iterations, 0.45 seconds (0.07 work units)
+
+    Nodes    |    Current Node    |     Objective Bounds      |     Work
+ Expl Unexpl |  Obj  Depth IntInf | Incumbent    BestBd   Gap | It/Node Time
+
+     0     0          -    0      3545833.95 3535994.84  0.28%     -   27s
+
+Explored 1 nodes (10724 simplex iterations) in 28.04 seconds (5.58 work units)
+Thread count was 5 (of 40 available processors)
+
+Solution count 2: 3.54583e+06 3.54981e+06 
+
+Optimal solution found (tolerance 1.50e-02)
+Warning: max constraint violation (2.4311e-05) exceeds tolerance
+Best objective 3.545833945351e+06, best bound 3.535994837012e+06, gap 0.2775%
