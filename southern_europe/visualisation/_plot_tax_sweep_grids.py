@@ -1,6 +1,6 @@
 """
 Ad-hoc driver: paper figures for the "technology_selection" CO2-tax sweep in
-main_italy.py's SCENARIOS -- cost-minimizing at carbon_tax = 150/175/200/250
+main_italy.py's SCENARIOS -- cost-minimizing at carbon_tax = 175/200/250
 EUR/t plus the emissions-minimizing run (scenario order and labels:
 figure_style.SCENARIOS; which of them are grid panels: MAP_PANEL_SLUGS,
 MACC_PANEL_SLUGS).
@@ -9,9 +9,10 @@ MACC_PANEL_SLUGS).
                           shape = capture technology, marker area = the
                           emitter's total annual CO2 emissions, line style =
                           transport mode (neutral grey). Scales shared by all
-                          four panels. Scenario (CO2 tax) and KPIs (% of
-                          baseline emissions avoided, Mt/yr captured) as a
-                          note in each map's upper-left corner; one shared
+                          four panels. Scenario (CO2 tax) as a title above
+                          each map (as in the MACC sweep), KPIs (% of
+                          baseline emissions avoided, Mt/yr captured) in a
+                          box in each map's upper-right corner; one shared
                           legend.
   macc_tax_sweep          2x2 MACCs, bars coloured by sector, CO2 tax as a
                           dashed line in each tax panel, shared axes.
@@ -81,8 +82,8 @@ MACC_HEIGHT_COL = "total_eur_per_t_avoided"
 
 # --- 2x2 map layout (inches) ---
 MAP_LEFT_IN, MAP_RIGHT_IN, MAP_COL_GAP_IN = 0.36, 0.04, 0.10
-TOP_IN = 0.04         # margin above the top row (scenario labels sit inside the maps)
-ROW_GAP_IN = 0.06
+TOP_IN = 0.22         # margin above the top row: room for the scenario titles
+ROW_GAP_IN = 0.24     # room for the bottom row's scenario titles
 XTICK_IN = 0.17       # longitude tick labels under the bottom row
 LEGEND_IN = 1.0
 
@@ -144,11 +145,15 @@ def _map_grid_axes():
     return fig, axes, legend_box
 
 
-def _map_note(ax, panel, *, size: float = fs.PANEL_TITLE_SIZE):
+def _map_note(ax, panel, *, size: float = fs.PANEL_TITLE_SIZE, title_inside: bool = True):
     """Note in the map's upper-left corner (outside Italy, plain white):
     bold panel letter + scenario (CO2 tax). The KPIs -- % of baseline
     emissions avoided (fraction_avoided) and Mt/yr captured -- go in a
-    black-framed box in the upper-right corner."""
+    black-framed box in the upper-right corner. With title_inside=False
+    only the KPI box is drawn (the title goes above the map, _panel_title)."""
+    if not title_inside:
+        m.kpi_box(ax, panel["avoided"], panel["captured_mt"], fontsize=size - 1.0)
+        return
     backing = dict(facecolor=fs.SURFACE, edgecolor="none", pad=0.4, alpha=0.7)
     ax.annotate(panel["letter"], xy=(0, 1), xycoords="axes fraction", xytext=(3.5, -3),
                 textcoords="offset points", ha="left", va="top", fontsize=size + 0.5,
@@ -174,7 +179,8 @@ def plot_tax_sweep_maps(nodes_gdf, panels):
         m.setup_base_map(ax, italy, lon_labels=(r == 1), lat_labels=(c == 0))
         m._draw_ccs_network_on_ax(ax, panel["built_arcs"], nodes_gdf, panel["ccs_df"], ref,
                                   emission_ref_t=e_ref, s_range=m.EMITTER_S_RANGE_PANEL)
-        _map_note(ax, panel, size=fs.PANEL_TITLE_SIZE - 0.5)
+        _map_note(ax, panel, size=fs.PANEL_TITLE_SIZE - 0.5, title_inside=False)
+        _panel_title(ax, panel)   # above the map, as in the MACC sweep
 
     all_real = pd.concat([p["real_df"] for p in grid_panels], ignore_index=True)
     modes = set().union(*[set(p["built_arcs"]["mode"]) for p in panels])

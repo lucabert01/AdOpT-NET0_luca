@@ -23,26 +23,24 @@ import ccs_chain_plots as m
 # carbon_tax disambiguates the three same-name/same-objective "costs" runs
 # (main_italy.py's tax sweep); leave None for scenarios that don't vary it.
 SCENARIOS = [
-    ("technology_selection", "costs", 150),
+    ("technology_selection", "costs", 175),
     ("technology_selection", "costs", 200),
     ("technology_selection", "costs", 250),
     ("technology_selection", "emissions_minC", None),
     ("technology_selection_wasteCaL", "emissions_minC", None),
     # constant injection + temporary CO2 storage (main_italy.py's "c_inj")
     ("c_inj", "costs", 200),
-    ("c_inj", "costs", 250),
     # constant injection with a 95% minimum injection rate
     ("c_inj_min95", "costs", 200),
 ]
 
 SCENARIO_LABELS = {
-    "technology_selection_costs_tax150": "Technology selection (cost-minimizing, CO2 tax 150 EUR/t)",
+    "technology_selection_costs_tax175": "Technology selection (cost-minimizing, CO2 tax 175 EUR/t)",
     "technology_selection_costs_tax200": "Technology selection (cost-minimizing, CO2 tax 200 EUR/t)",
     "technology_selection_costs_tax250": "Technology selection (cost-minimizing, CO2 tax 250 EUR/t)",
     "technology_selection_emissions_minC": "Technology selection (emissions-minimizing)",
     "technology_selection_wasteCaL_emissions_minC": "Technology selection + calcium looping (emissions-minimizing)",
     "c_inj_costs_tax200": "Constant injection + temporary storage (cost-minimizing, CO2 tax 200 EUR/t)",
-    "c_inj_costs_tax250": "Constant injection + temporary storage (cost-minimizing, CO2 tax 250 EUR/t)",
     "c_inj_min95_costs_tax200": "Constant injection, 95% minimum + temporary storage (cost-minimizing, CO2 tax 200 EUR/t)",
 }
 

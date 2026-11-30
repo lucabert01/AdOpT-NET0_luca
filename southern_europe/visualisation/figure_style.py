@@ -161,7 +161,6 @@ STORAGE_STYLE = dict(marker="*", facecolor="#1a1a1a", edgecolor="#ffffff", linew
 # ------------------------------------------------------------------
 # (slug, objective, carbon_tax, panel title)
 SCENARIOS = [
-    ("tax150", "costs", 150, "CO$_2$ tax 150 €/tCO$_2$"),
     ("tax175", "costs", 175, "CO$_2$ tax 175 €/tCO$_2$"),
     ("tax200", "costs", 200, "CO$_2$ tax 200 €/tCO$_2$"),
     ("tax250", "costs", 250, "CO$_2$ tax 250 €/tCO$_2$"),

@@ -24,7 +24,6 @@ import ccs_chain_plots as m
 # (scenario_name, objective) -- e.g. the "costs" tax sweep below. Leave it
 # None for scenarios that don't vary carbon_tax (emissions_minC runs).
 SCENARIOS = [
-    ("technology_selection", "costs", 150),
     ("technology_selection", "costs", 175),
     ("technology_selection", "costs", 200),
     ("technology_selection", "costs", 250),
@@ -32,7 +31,6 @@ SCENARIOS = [
     ("technology_selection_wasteCaL", "emissions_minC", None),
     # constant injection + temporary CO2 storage (main_italy.py's "c_inj")
     ("c_inj", "costs", 200),
-    ("c_inj", "costs", 250),
     # constant injection with a 95% minimum injection rate
     ("c_inj_min95", "costs", 200),
 ]

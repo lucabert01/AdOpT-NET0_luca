@@ -18,8 +18,10 @@ written to this folder as PNG + PDF:
                                         Northern Lights (8.9 kt) and Rotterdam
                                         liquid CO2 terminal (44 kt) buffers as
                                         reference lines and, above each
-                                        constant-injection bar, the increase in
-                                        the cost of CO2 avoided vs. Ref (EUR/t)
+                                        constant-injection bar, its size and,
+                                        below it, the buffer's own cost
+                                        (capex + fixed opex) per tonne of CO2
+                                        avoided (EUR/t)
 
 Cost of CO2 avoided = total chain cost (capture + transport + storage +
 temporary storage, ccs_chain_emitter_cost_ranking.build_emitter_cost_table)
@@ -101,6 +103,21 @@ def buffer_size_kt(h5_path: Path) -> float:
     return total / 1e3
 
 
+def buffer_cost_per_t_avoided(h5_path: Path) -> float:
+    """Annual capex + fixed opex of the temporary CO2 buffer storage / CO2
+    avoided (EUR/t) -- the buffer's own share of the cost of CO2 avoided."""
+    cost = 0.0
+    with h5py.File(h5_path, "r") as f:
+        nodes = f["design"]["nodes"]["period1"]
+        for node_name in nodes.keys():
+            for tech in nodes[node_name].keys():
+                if m.is_temporary_storage(tech):
+                    g = nodes[node_name][tech]
+                    cost += float(np.ravel(g["capex_tot"][()])[0]) + float(np.ravel(g["opex_fixed"][()])[0])
+    avoided = m.load_baseline_emissions_t() - m.load_summary(h5_path)["emissions_pos"]
+    return cost / avoided
+
+
 def cost_per_t_avoided(h5_path: Path) -> float:
     """Total chain cost / CO2 avoided (EUR/t), see module docstring."""
     df, _ = cr.build_emitter_cost_table(h5_path)
@@ -147,14 +164,15 @@ def plot_inflow_comparison(h5_paths: dict):
 
 
 def plot_buffer_storage(h5_paths: dict):
-    """Buffer storage size per case, existing-buffer reference lines, and the
-    increase in cost of CO2 avoided vs. Ref above each constant-injection bar."""
+    """Buffer storage size per case, existing-buffer reference lines, and,
+    above each constant-injection bar, the buffer's own cost (capex + fixed
+    opex) per tonne of CO2 avoided."""
     labels = [label for _, _, label, _ in CASES]
     sizes = {k: buffer_size_kt(p) if p is not None else None for k, p in h5_paths.items()}
-    costs = {k: cost_per_t_avoided(p) if p is not None else None for k, p in h5_paths.items()}
+    buffer_costs = {k: buffer_cost_per_t_avoided(p) if p is not None else None for k, p in h5_paths.items()}
     for key, _, label, _ in CASES:
         if sizes[key] is not None:
-            print(f"{label:10s} buffer = {sizes[key]:8.1f} kt   cost of CO2 avoided = {costs[key]:.2f} €/t")
+            print(f"{label:10s} buffer = {sizes[key]:8.1f} kt   buffer cost = {buffer_costs[key]:.2f} €/t avoided")
 
     fig, ax = plt.subplots(figsize=fs.TS_SIZE_IN)
     x = np.arange(len(CASES))
@@ -168,16 +186,11 @@ def plot_buffer_storage(h5_paths: dict):
                     fontsize=fs.TS_ANNOT_SIZE, color=fs.INK_MUTED)
             continue
         ax.bar(x[i], sizes[key], width=0.55, color=fs.TS_MAIN, zorder=3)
-        ax.text(x[i], sizes[key] + y_top * 0.015, f"{sizes[key]:,.0f}", ha="center", va="bottom",
-                fontsize=fs.TS_ANNOT_SIZE, color=fs.INK_PRIMARY)
-        if key != "ref" and costs["ref"] is not None:
-            delta = costs[key] - costs["ref"]
-            base = sizes[key] + y_top * 0.09
-            ax.annotate("", xy=(x[i], base + y_top * 0.12), xytext=(x[i], base),
-                        arrowprops=dict(arrowstyle="-|>", color=fs.INK_SECONDARY, lw=0.8, mutation_scale=7),
-                        zorder=5)
-            ax.text(x[i] + 0.06, base + y_top * 0.06, f"{delta:+.1f} €/t", ha="left", va="center",
-                    fontsize=fs.TS_ANNOT_SIZE, color=fs.INK_PRIMARY)
+        if key == "ref":
+            continue  # Ref has no buffer: no size label, no cost delta
+        label = f"{sizes[key]:,.0f} kt\n+{buffer_costs[key]:.1f} €/t"
+        ax.text(x[i], sizes[key] + y_top * 0.015, label, ha="center", va="bottom",
+                fontsize=fs.TS_ANNOT_SIZE, color=fs.INK_PRIMARY, linespacing=1.3)
 
     for name, kt, ls in REFERENCE_BUFFERS_KT:
         ax.axhline(kt, color=fs.TS_REFERENCE, linewidth=0.8, linestyle=ls, zorder=4)

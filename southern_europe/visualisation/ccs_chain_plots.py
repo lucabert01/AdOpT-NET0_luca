@@ -2205,6 +2205,11 @@ INFLOW_MIN_DROP_HOURS = 24 * 10
 INFLOW_MERGE_GAP_HOURS = 48
 # Only this many of the deepest flagged dips get a shaded band + annotation.
 INFLOW_N_ANNOTATED = 2
+# Inflow plots of these nodes use the built pipeline going FROM the node TO the
+# mapped node as the capacity reference (instead of the inbound pipelines):
+# Casalborsetti holds the temporary buffer, so what bounds the chain is the
+# Casalborsetti -> Porto Corsini pipeline to the injection site.
+INFLOW_CAPACITY_DOWNSTREAM = {"Eni S.p.A Casalborsetti": "Porto Corsini"}
 
 
 def _find_significant_load_drop(
@@ -2328,6 +2333,9 @@ def plot_node_inflow(h5_path: Path, node_name: str = "Eni S.p.A Casalborsetti", 
     Pipeline capacity is the sum of every built CO2_Pipeline arc's own size
     (t/h) feeding INTO this node (load_built_arcs' "to" column) -- trucks/rail
     are excluded since the ask is specifically about pipeline load factor.
+    Exception: for nodes in INFLOW_CAPACITY_DOWNSTREAM (Casalborsetti) the
+    reference is the built pipeline from the node to its downstream node
+    (Porto Corsini), and the load factor/annotations are relative to it.
     If no inbound pipeline arc is found, the reference line/annotations are
     skipped and only the raw inflow trace is drawn. No title (the caption
     covers it).
@@ -2345,11 +2353,14 @@ def plot_node_inflow(h5_path: Path, node_name: str = "Eni S.p.A Casalborsetti", 
     hours = np.arange(n)
 
     built_arcs = load_built_arcs(h5_path)
-    inbound_pipeline = built_arcs[
-        (built_arcs["to" if direction == "inflow" else "from"] == node_name)
-        & (built_arcs["mode"] == "CO2_Pipeline")
-    ]
-    pipeline_capacity = float(inbound_pipeline["size"].sum()) if len(inbound_pipeline) else 0.0
+    capacity_to = INFLOW_CAPACITY_DOWNSTREAM.get(node_name) if direction == "inflow" else None
+    if capacity_to is not None:
+        # reference = the pipeline leaving the node toward the storage site
+        ref_mask = (built_arcs["from"] == node_name) & (built_arcs["to"] == capacity_to)
+    else:
+        ref_mask = built_arcs["to" if direction == "inflow" else "from"] == node_name
+    ref_pipeline = built_arcs[ref_mask & (built_arcs["mode"] == "CO2_Pipeline")]
+    pipeline_capacity = float(ref_pipeline["size"].sum()) if len(ref_pipeline) else 0.0
 
     fig, ax = plt.subplots(figsize=fs.TS_SIZE_IN)
     ax.plot(hours, inflow_full, color=fs.TS_MAIN, linewidth=0.7, drawstyle="steps-post", zorder=3,
