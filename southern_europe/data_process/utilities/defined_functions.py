@@ -536,9 +536,13 @@ def copy_technology_data_custom(input_data_path, path_files_technologies, networ
                                 mea_source_file = find_technology_file(mea_tech_name, path_files_technologies)
                                 if mea_source_file:
                                     mea_dest_file = tech_data_dir / f"{mea_tech_name}.json"
-                                    if not mea_dest_file.exists():  # Only copy if not already copied
-                                        shutil.copy2(mea_source_file, mea_dest_file)
-                                        print(f"Copied MEA component {mea_tech_name}.json to {mea_dest_file}")
+                                    # Always overwrite: the case input folder is reused
+                                    # across runs, and a copy left by an earlier run would
+                                    # silently keep outdated MEA data (this happened to the
+                                    # 2026-11-27 runs: el_consumption_compression stayed
+                                    # 0.09175 instead of 0.0766).
+                                    shutil.copy2(mea_source_file, mea_dest_file)
+                                    print(f"Copied MEA component {mea_tech_name}.json to {mea_dest_file}")
                                 else:
                                     print(
                                         f"Warning: MEA technology file {mea_tech_name}.json not found in {path_files_technologies}")
