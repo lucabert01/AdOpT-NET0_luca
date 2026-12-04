@@ -68,7 +68,7 @@ MACC_PANEL_SLUGS = ["tax175", "tax200", "emissions_minC"]
 #  - CO2 tax 200: the CO2 tax 250 run (one of the sweep's own panels)
 WASTE_CAL_MACC_SCENARIO = ("technology_selection_wasteCaL", "emissions_minC")
 BACKGROUND_MACC_ALPHA = 0.3
-BACKGROUND_MACC_NOTES = {"emissions_minC": "if all WtE install CaL",
+BACKGROUND_MACC_NOTES = {"emissions_minC": "if only CaL is available for WtE",
                          "tax200": "CO$_2$ tax 250 €/t"}
 # Panel title when the background MACC is a scenario of its own (the light
 # CO2-tax 250 run behind the 200 one)
@@ -277,8 +277,12 @@ def _draw_background_macc(ax, background, note, y_max):
                 alpha=BACKGROUND_MACC_ALPHA, zorder=2.5)
     plot_df = df.sort_values(MACC_HEIGHT_COL).reset_index(drop=True)
     x_right = plot_df[MACC_WIDTH_COL].cumsum().to_numpy() / 1e6
-    note_sector = background.get("note_sector")
-    if note_sector is not None:
+    note_node, note_sector = background.get("note_node"), background.get("note_sector")
+    if note_node is not None:
+        # point at the top centre of that emitter's bar
+        i = int(plot_df.index[plot_df["node"] == note_node][0])
+        x_target = x_right[i] - plot_df[MACC_WIDTH_COL].iloc[i] / 2e6
+    elif note_sector is not None:
         # point at the top centre of the last (most expensive) bar of that sector
         i = int(plot_df.index[plot_df["sector"] == note_sector][-1])
         x_target = x_right[i] - plot_df[MACC_WIDTH_COL].iloc[i] / 2e6
@@ -307,6 +311,10 @@ def plot_tax_sweep_macc(panels, backgrounds, abatement_res):
     # ~1,750 €/t and would flatten everything else, so its tail is clipped at the top
     x_max = _macc_limits(macc_panels + list(backgrounds.values()))[0]
     y_max = _macc_limits(macc_panels)[1]
+    # keep a background run's tax line (e.g. the grey 250 €/t one behind tax 200)
+    # and its label inside the frame, not on it
+    bg_tax = max((b["carbon_tax"] or 0) for b in backgrounds.values()) if backgrounds else 0
+    y_max = max(y_max, np.ceil(bg_tax * 1.1 / 50) * 50)
     fig, axes = plt.subplots(2, 2, figsize=(fs.FULL_WIDTH_IN, 4.4))
     for letter, ax, panel in zip(fs.PANEL_LETTERS, axes.flat, macc_panels):
         if panel["slug"] in backgrounds:
@@ -457,7 +465,8 @@ def _load_background_maccs(panels):
     macc_df = cr.add_avoided_columns(macc_df, h5_path)
     print(f"Loaded background MACC ({scenario_name}, {objective}) <- {h5_path}")
     tax250 = next(p for p in panels if p["slug"] == "tax250")
-    return {"emissions_minC": {"macc_df": macc_df, "carbon_tax": None},
+    return {"emissions_minC": {"macc_df": macc_df, "carbon_tax": None,
+                               "note_node": "TERMOVALORIZZATORE DI BRESCIA"},
             "tax200": {"macc_df": tax250["macc_df"], "carbon_tax": tax250["carbon_tax"],
                        "note_sector": "Waste"}}
 
