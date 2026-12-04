@@ -173,6 +173,9 @@ REFERENCE_EMITTER_TECHNOLOGIES = {
 # arc installation and sizes (WARMSTART_DESIGN_VARIABLES) -- while the operation is
 # left to Gurobi to complete. Meant for a source run whose operation does not fit
 # this scenario (e.g. c_inj's constant injection constraint).
+# Optional "warmstart_cost_stage" key (emissions_minC with a case-name "warmstart"):
+# the second, cost-minimizing solve also starts from that run's values, instead of
+# from the first (emission-minimizing) solve's solution (see start_cost_stage_from).
 # Optional "gurobi_parameters" key: extra Gurobi parameters for this scenario only,
 # added on top of gurobi_extra_parameters below.
 WARMSTART_MEA_OXYFUEL_DESIGN = "mea_oxyfuel_design"
@@ -197,8 +200,11 @@ SCENARIOS = [
      "tech_for_waste": ["WasteToEnergyEmitter", "WasteCaL_CCS"],
      "objective": "costs",
      "carbon_tax": 175,
-     "warmstart": "tax175_costs_technology_selection",
-     "warmstart_design_only": True},
+     # Rerun 2026-12-04: the 2026-12-01 run (corrected MEA data) hit the time
+     # limit at a 1.77% gap. Starts from that run's full solution (design and
+     # operation), which matches the current data, so Gurobi has it as incumbent
+     # right away. Same for c_inj_min95 and the wasteCaL run below.
+     "warmstart": "tax175_costs_technology_selection"},
     {"name": "technology_selection",
      "tech_for_cement": ["CementEmitter", "CementHybridCCS"],
      "tech_for_waste": ["WasteToEnergyEmitter", "WasteCaL_CCS"],
@@ -235,8 +241,12 @@ SCENARIOS = [
      "tech_for_waste": ["WasteToEnergyEmitter", "WasteCaL_CCS"],
      "ccs_retrofit_disabled": ["WasteToEnergyEmitter"],
      "objective": "emissions_minC",
+     # Rerun 2026-12-04 from the 2026-12-01 run's full solution (its cost stage hit
+     # the time limit at 1.96%). The cost stage starts from it too: in that run the
+     # start handed over from the emission-minimizing solve was rejected (constraint
+     # violated by 4.6e-5), so the cost stage began without an incumbent.
      "warmstart": "tax250_emissions_minC_technology_selection_wasteCaL",
-     "warmstart_design_only": True},
+     "warmstart_cost_stage": True},
     # Same choice set as technology_selection, but the permanent storage sink must
     # inject at a near-constant rate (between 85% resp. 95% and 100% of its
     # injection capacity in every hour), with a temporary CO2 buffer storage
@@ -252,10 +262,10 @@ SCENARIOS = [
      "temporary_storage_nodes": ["Eni S.p.A Casalborsetti"],
      "warmstart": "tax200_costs_c_inj",
      "warmstart_design_only": True},
-    # c_inj_min95 (95% minimum) has no earlier run of its own: it starts from the
-    # design of the latest finished c_inj run -- the old one when all cases are
-    # started at once (run_parallel.sh), the new one when run after c_inj in
-    # sequence. The c_inj operation (85% band) does not fit the narrower band.
+    # c_inj_min95 (95% minimum): rerun 2026-12-04 from the full solution of its own
+    # 2026-12-01 run, which hit the time limit at a 2.19% gap. (Before that run it
+    # had no run of its own and started from the c_inj design: the c_inj operation,
+    # 85% band, does not fit the narrower band.)
     {"name": "c_inj_min95",
      "tech_for_cement": ["CementEmitter", "CementHybridCCS"],
      "tech_for_waste": ["WasteToEnergyEmitter", "WasteCaL_CCS"],
@@ -263,8 +273,7 @@ SCENARIOS = [
      "carbon_tax": 200,
      "injection_rate_tolerance": 0.05,
      "temporary_storage_nodes": ["Eni S.p.A Casalborsetti"],
-     "warmstart": "tax200_costs_c_inj",
-     "warmstart_design_only": True},
+     "warmstart": "tax200_costs_c_inj_min95"},
 ]
 
 # SCENARIOS entries to run when the script is started without command-line
@@ -740,6 +749,30 @@ def solve_warmstart_design(m: "adopt.ModelHub", design_name: str):
             var.unfix()
 
 
+def start_cost_stage_from(m: "adopt.ModelHub", source_case: str, design_only: bool = False):
+    """
+    For objective emissions_minC, ModelHub._optimize_costs_minE first minimizes
+    emissions, then minimizes cost under the resulting emission limit, starting from
+    the first solve's solution. This makes the cost solve start from source_case's
+    saved values instead (load_warmstart_values), loaded right before it.
+
+    Wraps the ModelHub instance's _optimize_cost, which _optimize_costs_minE calls
+    for its second solve only.
+
+    :param m: a ModelHub ready to solve
+    :param str source_case: case name of the run to start from
+    :param bool design_only: only load the design variables
+    """
+    optimize_cost = m._optimize_cost
+
+    def optimize_cost_from_source():
+        print(f"\nCost-minimizing solve: starting from the saved run of '{source_case}'")
+        load_warmstart_values(m, source_case, design_only=design_only)
+        return optimize_cost()
+
+    m._optimize_cost = optimize_cost_from_source
+
+
 def save_variable_values(m: "adopt.ModelHub"):
     """
     Saves all variable values of the last solution to VARIABLE_VALUES_FILE in that
@@ -803,7 +836,8 @@ def run_scenario(scenario_name: str, tech_for_cement: list, tech_for_waste: list
                   injection_rate_tolerance: float = None,
                   temporary_storage_nodes: list = None,
                   warmstart: str = None, warmstart_design_only: bool = False,
-                  gurobi_parameters: dict = None, ccs_retrofit_disabled: list = None):
+                  gurobi_parameters: dict = None, ccs_retrofit_disabled: list = None,
+                  warmstart_cost_stage: bool = False):
     """
     Runs the full CCS-chain data-preparation + optimization pipeline for one
     emitter-technology scenario (a choice of cement and waste technology).
@@ -849,6 +883,8 @@ def run_scenario(scenario_name: str, tech_for_cement: list, tech_for_waste: list
     :param list ccs_retrofit_disabled: technology names (e.g. ["WasteToEnergyEmitter"])
         whose MEA retrofit is disabled, so they can only run unabated (see
         disable_ccs_retrofit).
+    :param bool warmstart_cost_stage: for emissions_minC with a case-name warmstart,
+        also start the cost-minimizing solve from that run (see start_cost_stage_from).
     """
     if carbon_tax is None:
         carbon_tax = default_carbon_tax
@@ -958,7 +994,7 @@ def run_scenario(scenario_name: str, tech_for_cement: list, tech_for_waste: list
         configuration = json.load(json_file)
     configuration["optimization"]["objective"]["value"] = objective # set optimization objective
     configuration["solveroptions"]["mipgap"]["value"] = 0.015 # set MILP gap
-    configuration["solveroptions"]["timelim"]["value"] = 54 # set solver time limit (hours)
+    configuration["solveroptions"]["timelim"]["value"] = 100 # set solver time limit (hours)
     configuration["solveroptions"]["gurobi_extra_parameters"] = {
         "description": "Further Gurobi parameters passed to the solver as is.",
         "value": {**gurobi_extra_parameters, **(gurobi_parameters or {})},
@@ -1333,6 +1369,8 @@ def run_scenario(scenario_name: str, tech_for_cement: list, tech_for_waste: list
         solve_warmstart_design(m, warmstart)
     elif warmstart:
         load_warmstart_values(m, warmstart, design_only=warmstart_design_only)
+        if warmstart_cost_stage and objective == "emissions_minC":
+            start_cost_stage_from(m, warmstart, design_only=warmstart_design_only)
     m.solve()
     save_variable_values(m)
 
@@ -1389,6 +1427,7 @@ if __name__ == "__main__":
                 warmstart_design_only=scenario.get("warmstart_design_only", False),
                 gurobi_parameters=scenario.get("gurobi_parameters"),
                 ccs_retrofit_disabled=scenario.get("ccs_retrofit_disabled"),
+                warmstart_cost_stage=scenario.get("warmstart_cost_stage", False),
             )
         except Exception:
             traceback.print_exc()
