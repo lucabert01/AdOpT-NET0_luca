@@ -262,10 +262,13 @@ SCENARIOS = [
      "temporary_storage_nodes": ["Eni S.p.A Casalborsetti"],
      "warmstart": "tax200_costs_c_inj",
      "warmstart_design_only": True},
-    # c_inj_min95 (95% minimum): rerun 2026-12-04 from the full solution of its own
-    # 2026-12-01 run, which hit the time limit at a 2.19% gap. (Before that run it
-    # had no run of its own and started from the c_inj design: the c_inj operation,
-    # 85% band, does not fit the narrower band.)
+    # c_inj_min95 (95% minimum): starts from the design of its own 2026-12-01 run
+    # (time limit, 2.19% gap). Rerun 2026-12-07: the 2026-12-05 rerun from that
+    # run's full solution had its MIP start rejected (constraint violated by 34)
+    # and was then killed before finishing, so it saved no solution; with the
+    # design only, Gurobi completes the operation itself (as in the 2026-12-01
+    # run, which got its start accepted that way). The killed run's folder has no
+    # variable values file, so the 2026-12-01 run is still the latest source.
     {"name": "c_inj_min95",
      "tech_for_cement": ["CementEmitter", "CementHybridCCS"],
      "tech_for_waste": ["WasteToEnergyEmitter", "WasteCaL_CCS"],
@@ -273,7 +276,8 @@ SCENARIOS = [
      "carbon_tax": 200,
      "injection_rate_tolerance": 0.05,
      "temporary_storage_nodes": ["Eni S.p.A Casalborsetti"],
-     "warmstart": "tax200_costs_c_inj_min95"},
+     "warmstart": "tax200_costs_c_inj_min95",
+     "warmstart_design_only": True},
 ]
 
 # SCENARIOS entries to run when the script is started without command-line
