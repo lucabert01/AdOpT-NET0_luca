@@ -64,7 +64,7 @@ def collect() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-XLIM = (65, 95)    # % of baseline emissions avoided (tax 175 sits at ~71%)
+XLIM = (60, 95)    # % of baseline emissions avoided (tax 175 sits at ~64%)
 YLIM = (100, 250)  # €/t avoided
 
 

@@ -59,6 +59,23 @@ STORAGE_INJECTION_LIMIT_MT = 16
 # network_map_tax_sweep: scenarios (fs.SCENARIOS slugs) shown as the 2x2 map
 # panels a-d; every scenario in fs.SCENARIOS still gets its own standalone map
 MAP_PANEL_SLUGS = ["tax175", "tax200", "tax250", "emissions_minC"]
+# Display-only arc corrections on the network maps, {slug: [(src, via, dst)]}:
+# arc src->via is not drawn, its flow is drawn on src->dst and taken off
+# via->dst (see _reroute_arc). Emissions-minimizing: Ponte della Priula sends
+# 20.6 kt/yr (18.8 t/h peak) to Pederobba, which passes it on to San Lazzaro,
+# next to its 703.6 kt/yr direct arc to San Lazzaro -- an artefact of the 1.5%
+# MIP gap, with no physical or economic meaning.
+# CO2 tax 250: PAIP's 190 kt/yr go PAIP -> Modena-H -> Herambiente, with
+# nothing else passing Modena-H; the direct small PAIP -> Herambiente arc
+# (50.0 km, enabled) costs 1.95 instead of 2.38 M EUR/yr annualized capex at
+# 23.1 t/h -- also an artefact of the MIP gap. Drawn as the direct arc.
+MAP_ARC_REROUTES = {
+    "tax250": [("TERMOVALORIZZATORE - PAIP", "Modena-H",
+                "HERAMBIENTE S.R.L.  - Termovalorizzatore")],
+    "emissions_minC": [("STABILIMENTO DI PONTE DELLA PRIULA",
+                        "Cementirossi - Cementeria di Pederobba",
+                        "Impianto di Termovalorizzazione di San Lazzaro (PD)")],
+}
 # macc_tax_sweep: scenarios (fs.SCENARIOS slugs) shown as MACC panels a-c;
 # panel d is the cost-of-CO2-avoided scatter (_plot_abatement_cost_vs_fraction)
 MACC_PANEL_SLUGS = ["tax175", "tax200", "emissions_minC"]
@@ -164,8 +181,47 @@ def _map_note(ax, panel, *, size: float = fs.PANEL_TITLE_SIZE, title_inside: boo
     m.kpi_box(ax, panel["avoided"], panel["captured_mt"], fontsize=size - 1.0)
 
 
+def _reroute_arc(built_arcs: pd.DataFrame, src: str, via: str, dst: str, nodes_gdf) -> pd.DataFrame:
+    """Display-only: drops arc src->via and draws its flow on src->dst
+    instead, taking the same amount off via->dst. The flow from src and the
+    flow into dst stay the same, only the detour through via is removed.
+    Shifts both total_flow (t/yr) and peak_flow (t/h, the line width).
+    If src->dst was not built, it is added (same network type as src->via,
+    on its route geometry); via->dst is dropped if no flow is left on it."""
+    arcs = built_arcs.copy()
+    pair = lambda a, b: (arcs["from"] == a) & (arcs["to"] == b)
+    detour, direct, onward = pair(src, via), pair(src, dst), pair(via, dst)
+    if not (detour.sum() == onward.sum() == 1 and direct.sum() <= 1):
+        print(f"Warning: reroute {src} -> {via} -> {dst} skipped: arcs not built as expected")
+        return built_arcs
+    moved = arcs.loc[detour, ["total_flow", "peak_flow"]].iloc[0]
+    if not direct.any():
+        new_arc = arcs.loc[detour].copy()
+        new_arc["to"] = dst
+        new_arc[["total_flow", "peak_flow", "size"]] = 0.0
+        new_arc = m.attach_route_geometries(new_arc.drop(columns="geometry"), nodes_gdf)
+        arcs = pd.concat([arcs, new_arc], ignore_index=True)
+        detour, direct, onward = pair(src, via), pair(src, dst), pair(via, dst)
+    for col in ("total_flow", "peak_flow"):
+        arcs.loc[direct, col] += moved[col]
+        arcs.loc[onward, col] -= moved[col]
+    arcs.loc[direct, "size"] = arcs.loc[direct, ["size", "peak_flow"]].max(axis=1)
+    print(f"Map: {src} -> {via} drawn as part of {src} -> {dst} ({moved['total_flow']:,.0f} t/yr)")
+    drop = detour | (onward & (arcs["total_flow"] <= 1e-6 * moved["total_flow"]))
+    return arcs[~drop].reset_index(drop=True)
+
+
+def _map_arcs(panel, nodes_gdf) -> pd.DataFrame:
+    """The panel's built arcs as drawn on the maps (MAP_ARC_REROUTES applied)."""
+    arcs = panel["built_arcs"]
+    for src, via, dst in MAP_ARC_REROUTES.get(panel["slug"], []):
+        arcs = _reroute_arc(arcs, src, via, dst, nodes_gdf)
+    return arcs
+
+
 def plot_tax_sweep_maps(nodes_gdf, panels):
     italy = m.gpd.read_file(m.ITALY_SHP)
+    panels = [{**p, "built_arcs": _map_arcs(p, nodes_gdf)} for p in panels]
     # shared scales across all panels (grid and standalone maps): line width
     # (peak flow) and marker area (emissions)
     ref = m.reference_capacity(*[p["built_arcs"] for p in panels])
