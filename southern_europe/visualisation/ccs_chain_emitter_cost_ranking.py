@@ -656,6 +656,9 @@ def add_avoided_columns(df: pd.DataFrame, h5_path: Path) -> pd.DataFrame:
       - avoided_annual_t: baseline_t - emitted_t
       - total_eur_per_t_avoided: total_eur_per_t x captured / avoided, i.e.
                           the same total chain cost per tonne avoided.
+      - <stage>_eur_per_t_avoided: each stage column (storage, temporary
+                          storage, transport, capture) scaled the same way,
+                          so the stages still sum to total_eur_per_t_avoided.
     Captured and avoided differ when a capture technology makes extra CO2:
     WasteCaL_CCS burns RDF in the calciner (0.336 t RDF x 1.649 tCO2/t RDF =
     0.554 t extra CO2 per t captured, so ~0.45 t avoided per t captured), and
@@ -674,8 +677,15 @@ def add_avoided_columns(df: pd.DataFrame, h5_path: Path) -> pd.DataFrame:
     out["baseline_t"] = [base_lookup[k] for k in keys]
     out["emitted_t"] = [emitted.get(k, 0.0) for k in keys]
     out["avoided_annual_t"] = out["baseline_t"] - out["emitted_t"]
-    out["total_eur_per_t_avoided"] = out["total_eur_per_t"] * out["captured_annual_t"] / out["avoided_annual_t"]
+    scale = out["captured_annual_t"] / out["avoided_annual_t"]
+    out["total_eur_per_t_avoided"] = out["total_eur_per_t"] * scale
+    for col in STAGE_EUR_PER_T_COLS:
+        if col in out.columns:
+            out[col.replace("_per_t", "_per_t_avoided")] = out[col] * scale
     return out
+
+
+STAGE_EUR_PER_T_COLS = ("storage_eur_per_t", "temporary_storage_eur_per_t", "transport_eur_per_t", "capture_eur_per_t")
 
 
 def has_temporary_storage(df: pd.DataFrame) -> bool:
@@ -687,16 +697,21 @@ def has_temporary_storage(df: pd.DataFrame) -> bool:
 def cost_axis_label(df: pd.DataFrame) -> str:
     """Axis label listing the cost stages summed into total_eur_per_t."""
     if has_temporary_storage(df):
-        return "€/tCO$_2$ (storage + temp. storage + transport + capture)"
-    return "€/tCO$_2$ (storage + transport + capture)"
+        return "€/tCO$_2$ avoided (storage + temp. storage + transport + capture)"
+    return "€/tCO$_2$ avoided (storage + transport + capture)"
 
 
 # ============================================================
 # Plot
 # ============================================================
-def plot_emitter_cost_ranking(df: pd.DataFrame, storage_node: str):
+def plot_emitter_cost_ranking(df: pd.DataFrame, storage_node: str, h5_path: Path):
+    """Ranked stacked-bar chart of each emitter's chain cost per tonne
+    AVOIDED (add_avoided_columns), split by stage -- the same bar heights as
+    plot_macc, so the two figures rank emitters identically."""
+    if "total_eur_per_t_avoided" not in df.columns:
+        df = add_avoided_columns(df, h5_path)
     n = len(df)
-    plot_df = df.iloc[::-1]  # highest cost at the top of the chart
+    plot_df = df.sort_values("total_eur_per_t_avoided")  # highest cost at the top of the chart
 
     node_counts = df["node"].value_counts()
     show_family = df["family"].nunique() > 1
@@ -721,17 +736,17 @@ def plot_emitter_cost_ranking(df: pd.DataFrame, storage_node: str):
 
     y = np.arange(n)
     left = np.zeros(n)
-    stage_cols = [("Storage", "storage_eur_per_t")]
+    stage_cols = [("Storage", "storage_eur_per_t_avoided")]
     if has_temporary_storage(df):
-        stage_cols.append(("Temporary storage", "temporary_storage_eur_per_t"))
-    stage_cols += [("Transport", "transport_eur_per_t"), ("Capture", "capture_eur_per_t")]
+        stage_cols.append(("Temporary storage", "temporary_storage_eur_per_t_avoided"))
+    stage_cols += [("Transport", "transport_eur_per_t_avoided"), ("Capture", "capture_eur_per_t_avoided")]
     for stage, col in stage_cols:
         vals = plot_df[col].to_numpy()
         ax.barh(y, vals, left=left, color=STAGE_COLORS[stage], label=stage, height=0.68, zorder=3,
                 edgecolor=SURFACE, linewidth=0.6)
         left += vals
 
-    for i, total in enumerate(plot_df["total_eur_per_t"]):
+    for i, total in enumerate(plot_df["total_eur_per_t_avoided"]):
         ax.text(total + left.max() * 0.01, i, f"{total:,.0f}", va="center", fontsize=8.5, color=INK_PRIMARY)
 
     # Extra right-hand padding guarantees a bar-free column (no bar ever
@@ -745,7 +760,7 @@ def plot_emitter_cost_ranking(df: pd.DataFrame, storage_node: str):
 
     ax.set_xlabel(cost_axis_label(df), fontsize=11)
     ax.set_title(
-        f"Emitter cost ranking — cost of carbon avoided (€/tCO$_2$) to {storage_node}",
+        f"Emitter cost ranking — cost of CO$_2$ avoided (€/tCO$_2$) to {storage_node}",
         fontsize=14, weight="bold", color=INK_PRIMARY,
     )
 
@@ -758,15 +773,19 @@ def plot_emitter_cost_ranking(df: pd.DataFrame, storage_node: str):
         fontsize=10, framealpha=0.95, edgecolor=GRIDLINE,
     )
 
-    weighted_avg = np.average(df["total_eur_per_t"], weights=df["captured_annual_t"])
+    # avoided-weighted average = total chain cost / total CO2 avoided
+    weighted_avg = np.average(df["total_eur_per_t_avoided"], weights=df["avoided_annual_t"])
     kpi_text = (
         f"{n} emitters with CCS running\n"
         f"{df['captured_annual_t'].sum():,.0f} t/y captured\n"
-        f"Capture-weighted average: €{weighted_avg:,.0f}/t"
+        f"{df['avoided_annual_t'].sum():,.0f} t/y avoided\n"
+        f"Avoided-weighted average: €{weighted_avg:,.0f}/t avoided"
     )
     ax.text(
-        0.99, 0.80, kpi_text, transform=ax.transAxes, fontsize=10, color=INK_PRIMARY,
-        va="top", ha="right",
+        # bottom-right: the bars are sorted cheapest-at-the-bottom, so the
+        # shortest bars sit under the box
+        0.99, 0.01, kpi_text, transform=ax.transAxes, fontsize=10, color=INK_PRIMARY,
+        va="bottom", ha="right",
         bbox=dict(boxstyle="round,pad=0.5", facecolor="white", edgecolor=GRIDLINE, alpha=0.92),
     )
 
@@ -861,15 +880,20 @@ def style_value_axes(ax, grid_axis: str = "y"):
     ax.set_axisbelow(True)
 
 
-def plot_macc(df: pd.DataFrame, storage_node: str, carbon_tax: float | None = None):
+def plot_macc(df: pd.DataFrame, storage_node: str, h5_path: Path, carbon_tax: float | None = None):
     """
     MACC-style (marginal abatement cost curve) view of the per-emitter
-    costs: bars sorted left-to-right by ascending total €/t, bar WIDTH =
-    that emitter's annual captured tonnes, bar HEIGHT = levelized €/t,
-    colour = sector (same colours as the maps). Optional CO2-tax line.
+    costs: bars sorted left-to-right by ascending total €/t AVOIDED, bar
+    WIDTH = that emitter's annual captured tonnes, bar HEIGHT = levelized
+    chain cost per tonne avoided (add_avoided_columns -- same convention as
+    the tax-sweep MACC panels in _plot_tax_sweep_grids.py), colour = sector
+    (same colours as the maps). Optional CO2-tax line.
     """
+    if "total_eur_per_t_avoided" not in df.columns:
+        df = add_avoided_columns(df, h5_path)
     fig, ax = plt.subplots(figsize=(fs.FULL_WIDTH_IN, 3.4))
-    legend_handles = _draw_macc_on_ax(ax, df, carbon_tax=carbon_tax)
+    legend_handles = _draw_macc_on_ax(ax, df, carbon_tax=carbon_tax,
+                                      width_col="captured_annual_t", height_col="total_eur_per_t_avoided")
     ax.set_xlabel(fs.CAPTURED_LABEL)
     ax.set_ylabel(fs.COST_LABEL)
     ax.legend(handles=legend_handles, loc="upper left", bbox_to_anchor=(1.01, 1.0), frameon=False,
@@ -881,13 +905,14 @@ def plot_macc(df: pd.DataFrame, storage_node: str, carbon_tax: float | None = No
 
 def main():
     df, storage_node = build_emitter_cost_table(RESULTS_H5)
+    df = add_avoided_columns(df, RESULTS_H5)
 
     out_csv = out_path("emitter_cost_ranking", "csv")
     df.to_csv(out_csv, index=False)
     print(f"Saved: {out_csv} ({len(df)} emitters)")
 
-    plot_emitter_cost_ranking(df, storage_node)
-    plot_macc(df, storage_node)
+    plot_emitter_cost_ranking(df, storage_node, RESULTS_H5)
+    plot_macc(df, storage_node, RESULTS_H5)
 
 
 if __name__ == "__main__":

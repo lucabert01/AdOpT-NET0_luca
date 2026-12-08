@@ -28,12 +28,13 @@ for scenario, h5_rel in RUNS.items():
     m.FIG_TAG = scenario  # unique file names outside the scenario folder
 
     df, storage_node = m.build_emitter_cost_table(m.RESULTS_H5)
+    df = m.add_avoided_columns(df, m.RESULTS_H5)
 
     out_csv = m.out_path("emitter_cost_ranking", "csv")
     df.to_csv(out_csv, index=False)
     print(f"Saved: {out_csv} ({len(df)} emitters)")
 
-    m.plot_emitter_cost_ranking(df, storage_node)
-    m.plot_macc(df, storage_node)
+    m.plot_emitter_cost_ranking(df, storage_node, m.RESULTS_H5)
+    m.plot_macc(df, storage_node, m.RESULTS_H5)
 
 print("\nDone.")

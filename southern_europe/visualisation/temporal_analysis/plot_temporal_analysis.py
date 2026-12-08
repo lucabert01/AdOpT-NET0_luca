@@ -22,6 +22,8 @@ written to this folder as PNG + PDF:
                                         below it, the buffer's own cost
                                         (capex + fixed opex) per tonne of CO2
                                         avoided (EUR/t)
+  buffer_storage_level                  hourly fill level of the buffer storage
+                                        (kt CO2), 85 % and 95 % cases
 
 Cost of CO2 avoided = total chain cost (capture + transport + storage +
 temporary storage, ccs_chain_emitter_cost_ranking.build_emitter_cost_table)
@@ -103,6 +105,21 @@ def buffer_size_kt(h5_path: Path) -> float:
     return total / 1e3
 
 
+def buffer_storage_level_kt(h5_path: Path) -> np.ndarray:
+    """Hourly fill level of the temporary CO2 buffer storage, summed over
+    nodes (kt CO2). storage_level is saved at full resolution, not per
+    typical day, so no k-means sequence mapping is needed."""
+    level = None
+    with h5py.File(h5_path, "r") as f:
+        op = f["operation"]["technology_operation"]["period1"]
+        for node_name in op.keys():
+            for tech in op[node_name].keys():
+                if m.is_temporary_storage(tech):
+                    s = op[node_name][tech]["storage_level"][()]
+                    level = s if level is None else level + s
+    return None if level is None else level / 1e3
+
+
 def buffer_cost_per_t_avoided(h5_path: Path) -> float:
     """Annual capex + fixed opex of the temporary CO2 buffer storage / CO2
     avoided (EUR/t) -- the buffer's own share of the cost of CO2 avoided."""
@@ -163,6 +180,31 @@ def plot_inflow_comparison(h5_paths: dict):
     plt.close(fig)
 
 
+def plot_buffer_storage_level(h5_paths: dict):
+    """Hourly fill level of the buffer storage, constant-injection cases."""
+    fig, ax = plt.subplots(figsize=fs.TS_SIZE_IN)
+    y_max = 0.0
+    for key, _, label, ls in CASES:
+        if key == "ref" or h5_paths[key] is None:
+            continue
+        level = buffer_storage_level_kt(h5_paths[key])
+        if level is None:
+            continue
+        hours = np.arange(len(level))
+        ax.plot(hours, level, color=LINE_COLORS[key], linestyle=ls, linewidth=0.7,
+                drawstyle="steps-post", zorder=3, label=label)
+        y_max = max(y_max, level.max())
+        ax.set_xlim(0, hours[-1])
+    ax.set_ylim(0, y_max * 1.2)
+    ax.set_ylabel("Buffer storage level (kt)")
+    m.style_timeseries_axes(ax)
+    ax.legend(loc="upper right", ncol=2, frameon=False, handlelength=2.2, borderaxespad=0.3,
+              fontsize=fs.TS_LEGEND_SIZE)
+    fig.tight_layout(pad=0.3)
+    fs.save_figure(fig, HERE / "buffer_storage_level.png")
+    plt.close(fig)
+
+
 def plot_buffer_storage(h5_paths: dict):
     """Buffer storage size per case, existing-buffer reference lines, and,
     above each constant-injection bar, the buffer's own cost (capex + fixed
@@ -214,6 +256,7 @@ def main():
     plot_reference_figures(h5_paths["ref"])
     plot_inflow_comparison(h5_paths)
     plot_buffer_storage(h5_paths)
+    plot_buffer_storage_level(h5_paths)
 
 
 if __name__ == "__main__":

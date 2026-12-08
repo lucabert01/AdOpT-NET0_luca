@@ -32,7 +32,7 @@ SCENARIOS = [
     ("technology_selection", "costs", 175, "175 €/t", "o", (6, -9)),
     ("technology_selection", "costs", 200, "200 €/t", "o", (-6, -11)),
     ("technology_selection", "costs", 250, "250 €/t", "o", (5, -10)),
-    ("technology_selection", "emissions_minC", None, "Emis.-min.", "D", (2, 6)),
+    ("technology_selection", "emissions_minC", None, "Emis.-min.", "D", (0, 6)),
     ("technology_selection_wasteCaL", "emissions_minC", None, "Emis.-min., CaL on WtE", "s", (0, -11)),
 ]
 
