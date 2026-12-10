@@ -250,9 +250,14 @@ for dh_ratio in explored_dh_ratio:
         carriers=["wasteProcessed"],
         nodes=["industrial_cluster"],
     )
+    # constant heat demand: average over the hours with some demand (hours without demand are not counted)
+    heat_demand_hours = heat_demand[heat_demand > 0]
+    heat_demand_timeless = heat_demand_hours.mean() if len(heat_demand_hours) > 0 else 0
+    print(f"DH ratio {dh_ratio}: constant heat demand {heat_demand_timeless:.2f} MW "
+          f"(average of {len(heat_demand_hours)} hours with demand; average of all hours {heat_demand.mean():.2f} MW)")
     adopt.fill_carrier_data(
         casepath,
-        value_or_data=heat_demand.mean(),
+        value_or_data=heat_demand_timeless,
         columns=["Demand"],
         carriers=["heat"],
         nodes=["industrial_cluster"],
