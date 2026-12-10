@@ -50,6 +50,17 @@ electricity_price_norm = data["el_price_itNord"] / av_el_price
 emission_factor = data["emission_factor_PAIP"]
 lhv = data["lhv_PAIP"]
 
+
+def net_electricity_revenues(df_operation, node="industrial_cluster"):
+    """
+    Net revenues from the electricity exchanged by the node with the grid, hour by hour: exports times the hourly
+    export price minus imports times the hourly import price. It includes all the producers and consumers of the
+    node (WtE plants, capture units, ...)
+    """
+    balance = df_operation.loc[:, ("energy_balance", "period1", node, "electricity")]
+    return (balance["export"] * balance["export_price"]).sum() - (balance["import"] * balance["import_price"]).sum()
+
+
 def extract_no_ccs_results(
     raw_results_path,
     explored_carbon_tax,
@@ -128,6 +139,7 @@ def extract_no_ccs_results(
 
                 results_no_ccs[dh_ratio_str][ctax_str_key][el_price_key] = {
                     "electricity_revenues": sum(el_out * current_el_price_vector),
+                    "net_el_revenues": net_electricity_revenues(df_op),
                     "tot_boiler_out": sum(boiler_heat_out),
                     "el_out": el_out,  # keeping hourly for potential plots
                     "boiler_heat_output": boiler_heat_out,
@@ -210,6 +222,10 @@ for i_dh in range(0, num_dh_ratio):
                 df_summary = pd.DataFrame(extract_datasets_from_h5group(hdf_file["summary"]))
 
             net_emissions = df_summary["emissions_pos"]
+
+            # change in the net electricity revenues compared to the same case without CCS, from the hourly exports
+            net_el_revenues_no_ccs = no_ccs_summary[dh_ratio_str][carbon_tax_str][el_price_str]["net_el_revenues"]
+            el_revenue_change = net_electricity_revenues(df_operation) - net_el_revenues_no_ccs
             boiler_design = df_design.loc[
                 :, ("industrial_cluster", "Boiler_Industrial_NG_existing")
             ]
@@ -398,6 +414,10 @@ for i_dh in range(0, num_dh_ratio):
             results_summary[dh_ratio_str][carbon_tax_str][el_price_str]["fraction_avoided"] = fraction_avoided
             results_summary[dh_ratio_str][carbon_tax_str][el_price_str]["extra_gas_usage_boiler"] = extra_gas_usage_boiler
             results_summary[dh_ratio_str][carbon_tax_str][el_price_str]["loss_el_revenues"] = loss_el_revenues
+            results_summary[dh_ratio_str][carbon_tax_str][el_price_str]["el_revenue_change"] = el_revenue_change
+            results_summary[dh_ratio_str][carbon_tax_str][el_price_str]["el_revenue_change_pct"] = (
+                el_revenue_change / net_el_revenues_no_ccs
+            )
 
 
 # Initialize dictionaries to store the final matrices, keyed by dh
@@ -460,6 +480,8 @@ results_data = {
     "fraction_avoided_ccs": {},
     "extra_gas_ccs": {},
     "loss_el_revenues_ccs": {},
+    "el_revenue_change": {},
+    "el_revenue_change_pct": {},
 }
 
 for dh in explored_dh_ratio_str:
@@ -499,6 +521,8 @@ for dh in explored_dh_ratio_str:
                 "ct": int(ct), "ep": int(ep),
                 "net_em": em_val, "lf": lf_val, "sz": sz_val, "fa": fa_val,
                 "gas": gas_val, "lel": lel_val,
+                "rev_change": d_ccs["el_revenue_change"] / 1e6,
+                "rev_change_pct": d_ccs["el_revenue_change_pct"],
             })
 
     def pivot_data(rows, val_col):
@@ -514,6 +538,8 @@ for dh in explored_dh_ratio_str:
     results_data["fraction_avoided_ccs"][dh_ratio_key]  = pivot_data(rows_ccs, "fa")
     results_data["extra_gas_ccs"][dh_ratio_key]         = pivot_data(rows_ccs, "gas")
     results_data["loss_el_revenues_ccs"][dh_ratio_key]  = pivot_data(rows_ccs, "lel")
+    results_data["el_revenue_change"][dh_ratio_key]     = pivot_data(rows_ccs, "rev_change")
+    results_data["el_revenue_change_pct"][dh_ratio_key] = pivot_data(rows_ccs, "rev_change_pct")
 
 
 # --- 2. STANDARDIZED PLOTTING FUNCTION ---
@@ -707,8 +733,8 @@ for dh in explored_dh_ratio_str:
         (results_data["load_factor_ccs"][dh_key],          "Capture unit load factor [%]",             "ccs_lf",             SEQUENTIAL_CMAPS["load_factor"], True),
         (results_data["size_ccs"][dh_key],                 "Capture unit size [t/h]",                  "ccs_size",           SEQUENTIAL_CMAPS["size"], False),
         (results_data["fraction_avoided_ccs"][dh_key],    r"CO$_2$ avoided [%]",             "fraction_avoided",   SEQUENTIAL_CMAPS["fraction_avoided"], True),
-        (results_data["extra_gas_ccs"][dh_key],            "Extra gas usage boiler [GWh/y]",  "extra_gas_boiler",   "Blues",   False),
-        (results_data["loss_el_revenues_ccs"][dh_key],     "Loss el. revenues [M€/y]",        "loss_el_revenues",   "OrRd",    False),
+        (results_data["extra_gas_ccs"][dh_key],            "Extra gas usage boiler [GWh/y]",  "extra_gas_boiler",   "OrRd",   False),
+        (results_data["loss_el_revenues_ccs"][dh_key],     "Loss el. revenues [M€/y]",        "loss_el_revenues",   "Blues",    False),
     ]
 
     for df, label, suffix, cmap, is_pct in metrics:
@@ -719,8 +745,8 @@ for dh in explored_dh_ratio_str:
     combined_metrics = [
         (results_data["size_ccs"][dh_key],              "Capture unit size [t/h]",                 SEQUENTIAL_CMAPS["size"], False),
         (results_data["load_factor_ccs"][dh_key],        "Capture unit load factor [%]",            SEQUENTIAL_CMAPS["load_factor"], True),
-        (results_data["loss_el_revenues_ccs"][dh_key],   "Loss el. revenues [M€/y]",       "OrRd",    False),
-        (results_data["extra_gas_ccs"][dh_key],          "Extra gas usage boiler [GWh/y]", "Blues",   False),
+        (results_data["loss_el_revenues_ccs"][dh_key],   "Loss el. revenues [M€/y]",       "Blues",    False),
+        (results_data["extra_gas_ccs"][dh_key],          "Extra gas usage boiler [GWh/y]", "OrRd",   False),
     ]
 
     plot_combined_heatmap(
@@ -728,15 +754,32 @@ for dh in explored_dh_ratio_str:
         filename=f"wte_ccs_combined_{dh_key}",
     )
 
-    # energy penalty of the capture: lost electricity revenues and extra gas usage of the boiler
-    plot_combined_heatmap(
-        [
-            (results_data["loss_el_revenues_ccs"][dh_key], "Loss el. revenues [M€/y]",       "OrRd",  False),
-            (results_data["extra_gas_ccs"][dh_key],        "Extra gas usage boiler [GWh/y]", "Blues", False),
-        ],
-        filename=f"wte_energy_penalty_{dh_key}",
-        path=figures_path_tech_selection,
-    )
+    # energy penalty of the capture: change in electricity revenues and extra gas usage of the boiler, one figure each
+    installed = type_matrix[dh_key] != "none"
+    setup_matplotlib_for_paper("single")
+
+    # change in net electricity revenues compared to no CCS, in % of the revenues without CCS
+    fig, ax = plt.subplots(layout="constrained")
+    draw_heatmap(fig, ax, results_data["el_revenue_change_pct"][dh_key], "Change in el. revenues vs. no CCS [%]",
+                 "Blues", True, installed=installed)
+    ax.set_xlabel(r"Carbon tax [€/tCO$_2$]")
+    ax.set_ylabel("Electricity price [€/MWh]")
+    save_figure_for_paper(fig, f"wte_energy_penalty_el_revenue_change_{dh_key}", figures_path_tech_selection)
+
+    fig, ax = plt.subplots(layout="constrained")
+    draw_heatmap(fig, ax, results_data["extra_gas_ccs"][dh_key], "Extra gas usage boiler [GWh/y]", "OrRd", False,
+                 installed=installed)
+    ax.set_xlabel(r"Carbon tax [€/tCO$_2$]")
+    ax.set_ylabel("Electricity price [€/MWh]")
+    save_figure_for_paper(fig, f"wte_energy_penalty_extra_gas_boiler_{dh_key}", figures_path_tech_selection)
+
+    # change in net electricity revenues compared to no CCS, absolute
+    fig, ax = plt.subplots(layout="constrained")
+    draw_heatmap(fig, ax, results_data["el_revenue_change"][dh_key], "Change in el. revenues vs. no CCS [M€/y]",
+                 "Blues", False, installed=installed)
+    ax.set_xlabel(r"Carbon tax [€/tCO$_2$]")
+    ax.set_ylabel("Electricity price [€/MWh]")
+    save_figure_for_paper(fig, f"wte_energy_penalty_el_revenue_change_abs_{dh_key}", figures_path_tech_selection)
 
     # technology selection with fraction avoided, size and load factor
     plot_tech_selection_overview(

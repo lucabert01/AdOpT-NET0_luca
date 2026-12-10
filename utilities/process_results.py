@@ -101,19 +101,26 @@ SEQUENTIAL_CMAPS = {
 }
 
 
-def _text_color(facecolor):
-    """Black or white text, depending on the luminance of the cell"""
-    r, g, b = to_rgb(facecolor)
-    return "white" if 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.4 else "black"
+# Luminance below which the text in the cells is white: by default white as soon as its contrast with the cell,
+# 1.05 / (L + 0.05), is at least 3.5:1. The green of the load factor gets white text on lighter cells too.
+WHITE_TEXT_BELOW = {"default": 0.25, "load_factor": 0.305}
 
 
-def _draw_cells(ax, facecolors, texts):
+def _text_color(facecolor, white_text_below=WHITE_TEXT_BELOW["default"]):
+    """White text on dark cells, black otherwise, based on the WCAG relative luminance of the cell"""
+    r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in to_rgb(facecolor))
+    luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return "white" if luminance < white_text_below else "black"
+
+
+def _draw_cells(ax, facecolors, texts, white_text_below=WHITE_TEXT_BELOW["default"]):
     """
     Draws a grid of colored cells with a text in each cell
 
     :param ax: matplotlib axes
     :param pd.DataFrame facecolors: color of each cell
     :param pd.DataFrame texts: text of each cell
+    :param float white_text_below: luminance of the cell below which the text is white
     """
     n_rows, n_cols = facecolors.shape
     for i in range(n_rows):
@@ -129,7 +136,7 @@ def _draw_cells(ax, facecolors, texts):
             ax.text(
                 j + 0.5, i + 0.5, texts.iloc[i, j],
                 ha="center", va="center",
-                color=_text_color(facecolors.iloc[i, j]),
+                color=_text_color(facecolors.iloc[i, j], white_text_below),
                 fontsize=rcParams["axes.labelsize"] - 2,
                 fontweight="bold",
             )
@@ -176,9 +183,9 @@ def draw_tech_selection(fig, ax, type_matrix, cost_matrix, types,
     return cbar
 
 
-def draw_heatmap(fig, ax, df, label, cmap, is_pct=False, zero_color=TECH_COLORS["none"]):
+def draw_heatmap(fig, ax, df, label, cmap, is_pct=False, zero_color=TECH_COLORS["none"], installed=None):
     """
-    Draws a heatmap with the value in each cell. Cells equal to 0 (nothing installed) have the zero_color
+    Draws a heatmap with the value in each cell. Cells where nothing is installed have the zero_color and "-"
 
     :param fig: matplotlib figure
     :param ax: matplotlib axes
@@ -186,13 +193,19 @@ def draw_heatmap(fig, ax, df, label, cmap, is_pct=False, zero_color=TECH_COLORS[
     :param str label: label of the colorbar
     :param cmap: colormap (name or matplotlib colormap)
     :param bool is_pct: if True, values are shown as percentages
-    :param zero_color: color of the cells equal to 0
+    :param zero_color: color of the cells where nothing is installed
+    :param pd.DataFrame installed: True where a technology is installed. If None, the cells equal to 0 are the ones
+        where nothing is installed
     """
-    # colors are based on the values rounded as they are shown in the cells, so that equal numbers have equal colors
-    data = df.round(3 if is_pct else 1).to_numpy()
-    nonzero = data[data != 0]
-    vmin = np.nanmin(nonzero) if len(nonzero) > 0 else 0
-    vmax = np.nanmax(nonzero) if len(nonzero) > 0 else 1
+    # values rounded as they are shown in the cells, so that equal numbers have equal colors; + 0.0 turns -0.0 into 0.0
+    rounded = df.round(3 if is_pct else 1) + 0.0
+    if installed is None:
+        installed = df != 0
+    installed = installed.reindex(index=df.index, columns=df.columns).astype(bool)
+
+    data = rounded.to_numpy()[installed.to_numpy()]
+    vmin = np.nanmin(data) if len(data) > 0 else 0
+    vmax = np.nanmax(data) if len(data) > 0 else 1
     single_value = vmin if vmin == vmax else None
     if single_value is not None:
         # all the cells have the same value: use the middle of the colormap
@@ -200,11 +213,9 @@ def draw_heatmap(fig, ax, df, label, cmap, is_pct=False, zero_color=TECH_COLORS[
     norm = plt.Normalize(vmin=vmin, vmax=vmax)
     cmap_obj = plt.get_cmap(cmap)
 
-    facecolors = df.round(3 if is_pct else 1).apply(
-        lambda col: col.map(lambda val: zero_color if val == 0 else to_hex(cmap_obj(norm(val))))
-    )
-    texts = df.apply(lambda col: col.map(lambda val: "-" if val == 0 else f"{val:.1%}" if is_pct else f"{val:.1f}"))
-    _draw_cells(ax, facecolors, texts)
+    facecolors = rounded.apply(lambda col: col.map(lambda val: to_hex(cmap_obj(norm(val))))).where(installed, zero_color)
+    texts = rounded.apply(lambda col: col.map(lambda val: f"{val:.1%}" if is_pct else f"{val:.1f}")).where(installed, "-")
+    _draw_cells(ax, facecolors, texts, WHITE_TEXT_BELOW.get(cmap_obj.name, WHITE_TEXT_BELOW["default"]))
 
     sm = plt.cm.ScalarMappable(cmap=cmap_obj, norm=norm)
     sm.set_array([])
