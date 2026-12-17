@@ -293,10 +293,13 @@ ax2.scatter(x_cement, frac_avoided_arr,
             color='black', marker='D', s=9, zorder=5)
 # Add text labels for each marker, just below the top of each bar so that they are aligned
 bar_top = bottom + transp_arr
+# Marker height on the primary axis (ylims set below: ax 0-200, ax2 0-140), to keep the label clear of the marker
+cca_ymax, avoid_ymax = 200, 140
+marker_y = frac_avoided_arr * cca_ymax / avoid_ymax
 for i, val in enumerate(frac_avoided_arr):
     ax.text(
         x_cement[i],
-        bar_top[i] - 5,
+        min(bar_top[i] - 5, marker_y[i] - 6),
         f"{val:.1f}%",
         ha='center',
         va='top',
@@ -311,8 +314,8 @@ for i, val in enumerate(frac_avoided_arr):
 # --- Style Adjustments ---
 ax.set_ylabel("CCA [€/tCO$_2$]")
 ax2.set_ylabel("CO$_2$ avoidance [%]")
-ax.set_ylim(0, 200)
-ax2.set_ylim(0, 140)
+ax.set_ylim(0, cca_ymax)
+ax2.set_ylim(0, avoid_ymax)
 
 # --- Legend Reconstruction (Matching the Black Edges) ---
 cost_handles = [mpatches.Patch(facecolor=c, edgecolor='black', linewidth=edge_width, label=l)
