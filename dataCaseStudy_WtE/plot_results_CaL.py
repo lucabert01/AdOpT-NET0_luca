@@ -11,6 +11,7 @@ import numpy as np
 from matplotlib import rcParams
 import warnings
 from utilities.process_results import save_figure_for_paper, setup_matplotlib_for_paper
+from utilities.parallel_runs import result_dirs
 from matplotlib.lines import Line2D
 import matplotlib.patches as mpatches
 from matplotlib import rcParams
@@ -45,15 +46,8 @@ ccr = info_WasteCaL_CCS["Performance"]["capture_rate"]
 
 num_cases = len(explored_el_price)
 raw_results_path = Path("./raw_results/CaL")
-# Get all directories that contain 'el_price' in the name
-el_price_dirs = [d for d in raw_results_path.iterdir()
-                 if d.is_dir() and "el_price" in d.name]
-
-# Sort directories by name
-dir_results_sorted = sorted(el_price_dirs)
-
-# Get the most recent ones
-file_names = [d.name for d in dir_results_sorted[-num_cases:]]
+# Most recent results of each case, found by case name (cases solved in parallel do not finish in order)
+file_names = [result_dirs(raw_results_path, f"el_price_{p}_costs")[-1].name for p in explored_el_price]
 explored_el_price_str = [str(r) for r in explored_el_price]
 
 results_summary = {}

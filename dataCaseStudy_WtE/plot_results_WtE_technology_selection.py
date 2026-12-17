@@ -18,6 +18,7 @@ from utilities.process_results import (
     draw_heatmap,
     SEQUENTIAL_CMAPS,
 )
+from utilities.parallel_runs import result_dirs
 import io
 from pptx import Presentation
 from pptx.util import Inches
@@ -85,25 +86,15 @@ def extract_no_ccs_results(
         dh_ratio_str = f"dh_{explored_dh_ratio_str[i_dh]}"
         results_no_ccs[dh_ratio_str] = {}
 
-        # Filter directories by DH ratio
-        dh_ratio_dirs = sorted(
-            [
-                d
-                for d in raw_results_path.iterdir()
-                if d.is_dir() and dh_ratio_str in d.name
-            ]
-        )
-
-        # Get the most recent batch based on total expected simulations
-        dh_ratio_names = [d.name for d in dh_ratio_dirs[-num_el_prices * num_carbon_tax :]]
-
         for j in range(num_carbon_tax):
             ctax_str_key = f"ctax_{explored_carbon_tax_str[j]}"
             results_no_ccs[dh_ratio_str][ctax_str_key] = {}
 
-            # Filter by carbon tax string
-            carbon_tax_names = sorted([d for d in dh_ratio_names if ctax_str_key in d])
-            current_batch = carbon_tax_names[-num_el_prices:]
+            # Most recent results of each case, found by case name
+            current_batch = [
+                result_dirs(raw_results_path, f"{dh_ratio_str}_{ctax_str_key}_el_price_{p}")[-1].name
+                for p in explored_el_price_str
+            ]
 
             for i in range(num_el_prices):
                 # Calculate the hourly price vector for this specific simulation
@@ -171,31 +162,16 @@ for i_dh in range(0, num_dh_ratio):
     dh_ratio_str = f"dh_{explored_dh_ratio_str[i_dh]}"
     results_summary[dh_ratio_str] = {}
 
-    # Get all directories that contain 'dh_ratio_str' in the name
-    dh_ratio_dirs = [
-        d for d in raw_results_path.iterdir() if d.is_dir() and dh_ratio_str in d.name
-    ]
-
-    # Sort directories by name
-    dir_results_sorted = sorted(dh_ratio_dirs)
-
-    # Get the most recent ones
-    dh_ratio_names = [
-        d.name for d in dir_results_sorted[-num_el_prices * num_carbon_tax :]
-    ]
     for j in range(0, num_carbon_tax):
         carbon_tax = explored_carbon_tax[j]
         carbon_tax_str = f"ctax_{explored_carbon_tax_str[j]}"
         results_summary[dh_ratio_str][carbon_tax_str] = {}
 
-        # Get all file names that contain 'carbon_tax_str' in the name
-        carbon_tax_dirs = [d for d in dh_ratio_names if carbon_tax_str in d]
-
-        # Sort them by name
-        dir_results_sorted = sorted(carbon_tax_dirs)
-
-        # Get the most recent ones at the value of carbon tax carbon_tax_str
-        carbon_tax_names = [d for d in dir_results_sorted[-num_el_prices:]]
+        # Most recent results of each case, found by case name (cases solved in parallel do not finish in order)
+        carbon_tax_names = [
+            result_dirs(raw_results_path, f"{dh_ratio_str}_{carbon_tax_str}_el_price_{p}")[-1].name
+            for p in explored_el_price_str
+        ]
         for i in range(0, num_el_prices):
             el_price = explored_el_price[i] * electricity_price_norm
 

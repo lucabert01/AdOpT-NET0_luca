@@ -4,6 +4,8 @@ import pandas as pd
 from pathlib import Path
 import numpy as np
 import os
+import shutil
+from utilities.parallel_runs import parse_args, run_cases, write_atomic
 
 # Technology selection (MEA vs CaL) as a function of the capex of the two capture technologies.
 # x-axis: capex of MEA relative to its baseline (1 = baseline, 1.5 = +50%, ...)
@@ -11,17 +13,16 @@ import os
 # The baseline data (json files in dataCaseStudy_WtE and wasteCaL_sheet.xlsx) are never modified: the multipliers
 # are only written in the json files copied to the case study folder.
 
+# Run with --help to see how to run the cases in parallel (see utilities/parallel_runs.py)
+
 # All paths are relative to the repository, independently of where the script is launched from
 os.chdir(Path(__file__).resolve().parent)
 
-# Specify the path to your input data
-casepath = Path("CaseStudies_WtE/capex_sensitivity")
+# Specify the path to your input data (each case is built in its own subfolder)
+case_root = Path("CaseStudies_WtE/capex_sensitivity")
 json_files_path = Path("./dataCaseStudy_WtE/technologies_json")
 json_files_path_network = Path("./dataCaseStudy_WtE/network_json")
 result_path = Path("dataCaseStudy_WtE/raw_results/capex_sensitivity")
-
-os.makedirs(casepath, exist_ok=True)
-adopt.create_optimization_templates(casepath)
 
 # Import data from the json file
 info_wasteCHP = json.loads((json_files_path / "WasteCHP.json").read_text())
@@ -38,7 +39,6 @@ carbon_tax = 150
 dh_ratio = 0.5
 explored_mea_capex_multiplier = [1, 1.5, 2]
 explored_cal_capex_multiplier = [1, 0.5, 0.25]
-skip_solved_cases = 1  # do not re-run cases that already have results in result_path
 plant_analyzed = "PAIP" # one between: "silla2", "gerbido", "PAIP", "piacenza"
 gas_price = 40
 import_price_RDF = 20
@@ -49,7 +49,6 @@ rolling_av_hours = 24*7
 co2_concentration = data["co2_concentration_"+plant_analyzed]
 distance_to_stor = 100
 end_period = 8760
-pyhub = {}
 
 # Baseline electricity price (northern Italy)
 path_processed_data = Path("dataCaseStudy_Cement/dataSources/data_processed.xlsx")
@@ -71,36 +70,52 @@ for cal_multiplier in explored_cal_capex_multiplier:
         )
 capex_matrix = pd.DataFrame(capex_matrix)
 no_ccs_case_name = f"noCCS_ctax_{carbon_tax}"
-print(capex_matrix.to_string())
 
-os.makedirs(result_path, exist_ok=True)
-capex_matrix.to_csv(result_path / "capex_matrix.csv", sep=";", index=False)
-with open(result_path / "capex_matrix_info.json", "w") as json_file:
-    json.dump(
-        {
-            "carbon_tax": carbon_tax,
-            "av_el_price": av_el_price,
-            "dh_ratio": dh_ratio,
-            "no_ccs_case_name": no_ccs_case_name,
-        },
-        json_file,
-        indent=4,
+# Benchmark without CCS (does not depend on the capex of the capture technologies) + matrix of the capex multipliers
+cases = {no_ccs_case_name: {"mea_capex_multiplier": 1, "cal_capex_multiplier": 1, "ccs_possible": 0}}
+for _, case in capex_matrix.iterrows():
+    cases[case["case_name"]] = {
+        "mea_capex_multiplier": case["mea_capex_multiplier"],
+        "cal_capex_multiplier": case["cal_capex_multiplier"],
+        "ccs_possible": 1,
+    }
+
+
+def write_capex_matrix():
+    """Matrix of the cases, read by plot_results_WtE_capex_sensitivity.py"""
+    print(capex_matrix.to_string())
+    os.makedirs(result_path, exist_ok=True)
+    write_atomic(result_path / "capex_matrix.csv", capex_matrix.to_csv(sep=";", index=False))
+    write_atomic(
+        result_path / "capex_matrix_info.json",
+        json.dumps(
+            {
+                "carbon_tax": carbon_tax,
+                "av_el_price": av_el_price,
+                "dh_ratio": dh_ratio,
+                "no_ccs_case_name": no_ccs_case_name,
+            },
+            indent=4,
+        ),
     )
 
 
-def case_is_solved(case_name):
-    return any((d / "optimization_results.h5").exists() for d in result_path.glob(f"*_{case_name}"))
-
-
-def run_case(case_name, mea_capex_multiplier, cal_capex_multiplier, ccs_possible):
+def run_case(case_name, threads, mea_capex_multiplier, cal_capex_multiplier, ccs_possible):
     """
     Builds and solves one case
 
     :param str case_name: name of the case (used for the result folder)
+    :param int threads: gurobi threads (0 = all cores)
     :param float mea_capex_multiplier: multiplier of the baseline capex of MEA
     :param float cal_capex_multiplier: multiplier of the baseline capex of CaL
     :param int ccs_possible: if 0, the WtE plant without CCS is optimized (benchmark for the cost of avoidance)
     """
+    # Fresh input folder for this case
+    casepath = case_root / case_name
+    shutil.rmtree(casepath, ignore_errors=True)
+    os.makedirs(casepath)
+    adopt.create_optimization_templates(casepath)
+
     # Load json template
     with open(casepath / "Topology.json", "r") as json_file:
         topology = json.load(json_file)
@@ -130,8 +145,13 @@ def run_case(case_name, mea_capex_multiplier, cal_capex_multiplier, ccs_possible
     # Set MILP gap
     configuration["solveroptions"]["mipgap"]["value"] = 0.02
     # change save options
-    configuration['reporting']['save_summary_path']['value'] = str(result_path)
     configuration['reporting']['save_path']['value'] = str(result_path)
+    # one summary per case: cases running at the same time cannot write the same Summary.xlsx
+    summary_path = result_path / "summaries" / case_name
+    os.makedirs(summary_path, exist_ok=True)
+    configuration['reporting']['save_summary_path']['value'] = str(summary_path)
+    # gurobi threads (0 = all cores)
+    configuration["solveroptions"]["threads"]["value"] = threads
     # Save json template
     with open(casepath / "ConfigModel.json", "w") as json_file:
         json.dump(configuration, json_file, indent=4)
@@ -360,22 +380,16 @@ def run_case(case_name, mea_capex_multiplier, cal_capex_multiplier, ccs_possible
     carbon_cost_template.to_csv(carbon_cost_path, sep=";", index=False)
 
     # Construct and solve the model
-    pyhub[case_name] = adopt.ModelHub()
-    pyhub[case_name].read_data(casepath, start_period=0, end_period=end_period)
-    pyhub[case_name].data.model_config['reporting']['case_name']['value'] = case_name
-    pyhub[case_name].construct_model()
-    pyhub[case_name].construct_balances()
-    pyhub[case_name].solve()
+    pyhub = adopt.ModelHub()
+    pyhub.read_data(casepath, start_period=0, end_period=end_period)
+    pyhub.data.model_config['reporting']['case_name']['value'] = case_name
+    pyhub.construct_model()
+    pyhub.construct_balances()
+    pyhub.solve()
 
 
-# Benchmark without CCS (does not depend on the capex of the capture technologies)
-if not (skip_solved_cases and case_is_solved(no_ccs_case_name)):
-    run_case(no_ccs_case_name, 1, 1, ccs_possible=0)
-
-for _, case in capex_matrix.iterrows():
-    if skip_solved_cases and case_is_solved(case["case_name"]):
-        print(f"Skipping {case['case_name']}: already solved")
-        continue
-    run_case(case["case_name"], case["mea_capex_multiplier"], case["cal_capex_multiplier"], ccs_possible=1)
-    # free the memory of the solved model
-    del pyhub[case["case_name"]]
+if __name__ == "__main__":
+    args = parse_args("WtE technology selection as a function of the capex of MEA and CaL")
+    if not args.list:
+        write_capex_matrix()
+    run_cases(__file__, cases, run_case, result_path, args)

@@ -6,13 +6,19 @@ from pathlib import Path
 import numpy as np
 from adopt_net0.data_preprocessing import load_climate_data_from_api
 import os
-# Specify the path to your input data
-casepath= Path("CaseStudies_WtE/CaL")
+import shutil
+from utilities.parallel_runs import parse_args, run_cases
+
+# Run with --help to see how to run the cases in parallel (see utilities/parallel_runs.py)
+
+# All paths are relative to the repository, independently of where the script is launched from
+os.chdir(Path(__file__).resolve().parent)
+
+# Specify the path to your input data (each case is built in its own subfolder)
+case_root = Path("CaseStudies_WtE/CaL")
 json_files_path = Path("./dataCaseStudy_WtE/technologies_json")
 json_files_path_network = Path("./dataCaseStudy_WtE/network_json")
-result_path = "./dataCaseStudy_WtE/raw_results/CaL"
-
-adopt.create_optimization_templates(casepath)
+result_path = Path("./dataCaseStudy_WtE/raw_results/CaL")
 
 
 # General input data
@@ -29,14 +35,21 @@ heat_demand_is_averaged = 0
 rolling_av_hours = 24*7
 path_processed_data = Path("./dataCaseStudy_WtE/dataSources/hourly_data_casestudy.xlsx")
 data = pd.read_excel(path_processed_data)
-av_el_price = data["el_price_itNord"].mean()
-electricity_price_norm = data["el_price_itNord"]/av_el_price
+electricity_price_norm = data["el_price_itNord"]/data["el_price_itNord"].mean()
 co2_concentration = data["co2_concentration_"+plant_analyzed]
 distance_to_stor = 100
-pyhub = {}
 
-for av_el_price in explored_el_price:
-    pyhub_el_price = f"el_price_{av_el_price}"
+cases = {f"el_price_{av_el_price}_{objective_function}": {"av_el_price": av_el_price}
+         for av_el_price in explored_el_price}
+
+
+def run_case(case_name, threads, av_el_price):
+    # Fresh input folder for this case
+    casepath = case_root / case_name
+    shutil.rmtree(casepath, ignore_errors=True)
+    os.makedirs(casepath)
+    adopt.create_optimization_templates(casepath)
+
     # Load json template
     with open(casepath / "Topology.json", "r") as json_file:
         topology = json.load(json_file)
@@ -69,8 +82,13 @@ for av_el_price in explored_el_price:
     # Set MILP gap
     configuration["solveroptions"]["mipgap"]["value"] = 0.02
     # change save options
-    configuration['reporting']['save_summary_path']['value'] = result_path
-    configuration['reporting']['save_path']['value'] = result_path
+    configuration['reporting']['save_path']['value'] = str(result_path)
+    # one summary per case: cases running at the same time cannot write the same Summary.xlsx
+    summary_path = result_path / "summaries" / case_name
+    os.makedirs(summary_path, exist_ok=True)
+    configuration['reporting']['save_summary_path']['value'] = str(summary_path)
+    # gurobi threads (0 = all cores)
+    configuration["solveroptions"]["threads"]["value"] = threads
 
     # Save json template
     with open(casepath / "ConfigModel.json", "w") as json_file:
@@ -292,18 +310,15 @@ for av_el_price in explored_el_price:
     carbon_cost_template.to_csv(carbon_cost_path, sep=";", index=False)
     
     load_climate_data_from_api(folder_path=casepath)
-    
+
     # Construct and solve the model
-    pyhub[pyhub_el_price] = adopt.ModelHub()
-    pyhub[pyhub_el_price].read_data(casepath, start_period=0, end_period=end_period)
+    pyhub = adopt.ModelHub()
+    pyhub.read_data(casepath, start_period=0, end_period=end_period)
+    pyhub.data.model_config['reporting']['case_name']['value'] = case_name
+    pyhub.construct_model()
+    pyhub.construct_balances()
+    pyhub.solve()
 
-    pyhub[pyhub_el_price].data.model_config['reporting']['case_name'][
-        'value'] = f"{pyhub_el_price}_{objective_function}"
-    # pyhub[pyhub_el_price].data.time_series['full']['period1', 'industrial_cluster', 'CarrierData', 'heat', 'Demand'] = heat_demand
-    
-    
-    pyhub[pyhub_el_price].construct_model()
-    pyhub[pyhub_el_price].construct_balances()
-    pyhub[pyhub_el_price].solve()
-    a=1
 
+if __name__ == "__main__":
+    run_cases(__file__, cases, run_case, result_path, parse_args("CaL case study"))

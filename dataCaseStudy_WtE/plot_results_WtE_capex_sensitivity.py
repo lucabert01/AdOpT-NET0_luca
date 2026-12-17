@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from adopt_net0.result_management.read_results import extract_datasets_from_h5group
 from utilities.process_results import save_figure_for_paper, setup_matplotlib_for_paper, draw_tech_selection
+from utilities.parallel_runs import result_dirs
 
 # Technology selection as a function of the capex of MEA (x-axis) and of the capex of CaL (y-axis).
 # Results of main_WtE_capex_sensitivity.py
@@ -39,9 +40,7 @@ emission_factor_rdf = info_WasteCaL_CCS["Performance"]["emission_factor_RDF"]
 
 def read_results(case_name):
     """Reads the most recent results of a case"""
-    case_dirs = sorted(
-        d for d in raw_results_path.glob(f"*_{case_name}") if (d / "optimization_results.h5").exists()
-    )
+    case_dirs = result_dirs(raw_results_path, case_name)
     with h5py.File(case_dirs[-1] / "optimization_results.h5", "r") as hdf_file:
         df_operation = pd.DataFrame(extract_datasets_from_h5group(hdf_file["operation"]))
         df_design = pd.DataFrame(extract_datasets_from_h5group(hdf_file["design/nodes/period1"]))
