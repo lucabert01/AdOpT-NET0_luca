@@ -6,16 +6,14 @@ from pathlib import Path
 import numpy as np
 from adopt_net0.data_preprocessing import load_climate_data_from_api
 import os
-import shutil
-from utilities.parallel_runs import parse_args, run_cases
+from utilities.parallel_runs import parse_args, run_cases, new_case_folder, remove_case_folder, check_result_path
 
 # Run with --help to see how to run the cases in parallel (see utilities/parallel_runs.py)
 
 # All paths are relative to the repository, independently of where the script is launched from
 os.chdir(Path(__file__).resolve().parent)
 
-# Specify the path to your input data (each case is built in its own subfolder)
-case_root = Path("CaseStudies_WtE/CaL")
+# Specify the path to your input data (each case is built in its own folder on the local disk, see run_case)
 json_files_path = Path("./dataCaseStudy_WtE/technologies_json")
 json_files_path_network = Path("./dataCaseStudy_WtE/network_json")
 result_path = Path("./dataCaseStudy_WtE/raw_results/CaL")
@@ -44,10 +42,12 @@ cases = {f"el_price_{av_el_price}_{objective_function}": {"av_el_price": av_el_p
 
 
 def run_case(case_name, threads, av_el_price):
-    # Fresh input folder for this case
-    casepath = case_root / case_name
-    shutil.rmtree(casepath, ignore_errors=True)
-    os.makedirs(casepath)
+    # Check that the results can be written before solving
+    check_result_path(result_path, case_name)
+
+    # Fresh input folder for this case, on the local disk (see utilities/parallel_runs.py)
+    casepath = new_case_folder("CaL", case_name)
+    print(f"Input data of {case_name} in {casepath}")
     adopt.create_optimization_templates(casepath)
 
     # Load json template
@@ -318,6 +318,9 @@ def run_case(case_name, threads, av_el_price):
     pyhub.construct_model()
     pyhub.construct_balances()
     pyhub.solve()
+
+    # The input data are rebuilt at every run (kept only if the case fails, for debugging)
+    remove_case_folder(casepath)
 
 
 if __name__ == "__main__":

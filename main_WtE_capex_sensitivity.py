@@ -4,8 +4,7 @@ import pandas as pd
 from pathlib import Path
 import numpy as np
 import os
-import shutil
-from utilities.parallel_runs import parse_args, run_cases, write_atomic
+from utilities.parallel_runs import parse_args, run_cases, new_case_folder, remove_case_folder, check_result_path, write_atomic
 
 # Technology selection (MEA vs CaL) as a function of the capex of the two capture technologies.
 # x-axis: capex of MEA relative to its baseline (1 = baseline, 1.5 = +50%, ...)
@@ -18,8 +17,7 @@ from utilities.parallel_runs import parse_args, run_cases, write_atomic
 # All paths are relative to the repository, independently of where the script is launched from
 os.chdir(Path(__file__).resolve().parent)
 
-# Specify the path to your input data (each case is built in its own subfolder)
-case_root = Path("CaseStudies_WtE/capex_sensitivity")
+# Specify the path to your input data (each case is built in its own folder on the local disk, see run_case)
 json_files_path = Path("./dataCaseStudy_WtE/technologies_json")
 json_files_path_network = Path("./dataCaseStudy_WtE/network_json")
 result_path = Path("dataCaseStudy_WtE/raw_results/capex_sensitivity")
@@ -110,10 +108,12 @@ def run_case(case_name, threads, mea_capex_multiplier, cal_capex_multiplier, ccs
     :param float cal_capex_multiplier: multiplier of the baseline capex of CaL
     :param int ccs_possible: if 0, the WtE plant without CCS is optimized (benchmark for the cost of avoidance)
     """
-    # Fresh input folder for this case
-    casepath = case_root / case_name
-    shutil.rmtree(casepath, ignore_errors=True)
-    os.makedirs(casepath)
+    # Check that the results can be written before solving
+    check_result_path(result_path, case_name)
+
+    # Fresh input folder for this case, on the local disk (see utilities/parallel_runs.py)
+    casepath = new_case_folder("capex_sensitivity", case_name)
+    print(f"Input data of {case_name} in {casepath}")
     adopt.create_optimization_templates(casepath)
 
     # Load json template
@@ -386,6 +386,9 @@ def run_case(case_name, threads, mea_capex_multiplier, cal_capex_multiplier, ccs
     pyhub.construct_model()
     pyhub.construct_balances()
     pyhub.solve()
+
+    # The input data are rebuilt at every run (kept only if the case fails, for debugging)
+    remove_case_folder(casepath)
 
 
 if __name__ == "__main__":

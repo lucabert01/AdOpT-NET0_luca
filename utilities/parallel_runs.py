@@ -20,8 +20,10 @@ import argparse
 import datetime
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -159,6 +161,43 @@ def run_cases(script, cases, run_case, result_path, args):
         for case_name in selected:
             print(f"\n===== Solving {case_name} =====", flush=True)
             run_case(case_name, args.threads, **cases[case_name])
+
+
+def new_case_folder(study, case_name):
+    """
+    Fresh, empty folder in which the input data of a case are built.
+
+    The folder is on the local disk (temp folder, or the folder in the environment variable ADOPT_CASE_DIR) and not in
+    the repository: on network drives the long paths of the input data exceed the Windows path length limit, and a
+    folder of a previous run can not always be deleted. A new folder is made for every run of a case.
+    """
+    base = Path(os.environ.get("ADOPT_CASE_DIR", Path(tempfile.gettempdir()) / "adopt_net0_cases")) / study
+    base.mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(prefix=f"{case_name}_", dir=base))
+
+
+def remove_case_folder(casepath):
+    """Deletes the input data of a case once it is solved (they are rebuilt at every run)"""
+    shutil.rmtree(casepath, ignore_errors=True)
+
+
+def check_result_path(result_path, case_name):
+    """
+    Checks, before solving, that the results of the case can be written: on network drives long paths fail
+    (Windows path length limit), which would otherwise only show up after the solve.
+    """
+    test_dir = Path(result_path) / f"00000000000000_{case_name}"
+    try:
+        test_dir.mkdir(parents=True, exist_ok=True)
+        (test_dir / "optimization_results.h5").write_text("test")
+        (test_dir / "optimization_results.h5").unlink()
+        test_dir.rmdir()
+    except OSError as e:
+        raise OSError(
+            f"Cannot write the results of {case_name} in {Path(result_path).resolve()}: the path is probably too "
+            f"long for Windows. Move the repository to a folder with a shorter path (e.g. C:\\adopt) or enable long "
+            f"paths in Windows.\n{e}"
+        ) from e
 
 
 def write_atomic(path, text):
