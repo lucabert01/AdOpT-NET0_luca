@@ -4,6 +4,7 @@ import pandas as pd
 from pathlib import Path
 import numpy as np
 import os
+import parallel_cases
 
 # Technology selection (MEA vs oxyfuel, with the option of a small MEA) as a function of the capex of the
 # capture technologies.
@@ -18,12 +19,11 @@ import os
 os.chdir(Path(__file__).resolve().parent)
 
 # Specify the path to your input data
-casepath = Path("./CaseStudy_Cement_capex_sensitivity")
+casepath = parallel_cases.get_casepath("./CaseStudy_Cement_capex_sensitivity")
 json_files_path = Path("dataCaseStudy_Cement/technologies_json")
 json_files_path_network = Path("dataCaseStudy_Cement/network_json")
 result_path = Path("dataCaseStudy_Cement/raw_results/capex_sensitivity")
 
-os.makedirs(casepath, exist_ok=True)
 adopt.create_optimization_templates(casepath)
 
 # Import data from the json file
@@ -36,7 +36,7 @@ plant_analyzed = "Vernasca"
 carbon_tax = 200
 explored_mea_capex_multiplier = [1, 1.5, 2]
 explored_oxy_capex_multiplier = [1, 1.5, 2]
-skip_solved_cases = 0  # do not re-run cases that already have results in result_path
+skip_solved_cases = parallel_cases.skip_solved_cases(0)  # do not re-run cases that already have results in result_path
 distance_to_stor = 100
 dymanics_on = 0
 end_period = 8760
@@ -65,6 +65,7 @@ for oxy_multiplier in explored_oxy_capex_multiplier:
             }
         )
 capex_matrix = pd.DataFrame(capex_matrix)
+parallel_cases.list_cases(capex_matrix["case_name"])
 print(capex_matrix.to_string())
 
 os.makedirs(result_path, exist_ok=True)
@@ -301,12 +302,15 @@ def run_case(case_name, mea_capex_multiplier, oxy_capex_multiplier):
     pyhub[case_name] = adopt.ModelHub()
     pyhub[case_name].read_data(casepath, start_period=0, end_period=end_period)
     pyhub[case_name].data.model_config['reporting']['case_name']['value'] = case_name
+    parallel_cases.configure(pyhub[case_name], casepath)
     pyhub[case_name].construct_model()
     pyhub[case_name].construct_balances()
     pyhub[case_name].solve()
 
 
 for _, case in capex_matrix.iterrows():
+    if not parallel_cases.selected(case["case_name"]):
+        continue
     if skip_solved_cases and case_is_solved(case["case_name"]):
         print(f"Skipping {case['case_name']}: already solved")
         continue

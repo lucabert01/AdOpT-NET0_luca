@@ -5,10 +5,11 @@ import pandas as pd
 from pathlib import Path
 import numpy as np
 import os
+import parallel_cases
 
 
 # Specify the path to your input data
-casepath = Path("./CaseStudy_Cement")
+casepath = parallel_cases.get_casepath("./CaseStudy_Cement")
 json_files_path = Path("dataCaseStudy_Cement/technologies_json")
 json_files_path_network = Path("dataCaseStudy_Cement/network_json")
 result_path = "./dataCaseStudy_Cement/raw_results/oxy_only"
@@ -37,6 +38,10 @@ clinker_demand = clinker_data[f"clinker_{plant_analyzed}"]
 
 pyhub = {}
 
+parallel_cases.list_cases(
+    [f"carbon_tax_{ct}_el_price_{ep}" for ct in explored_carbon_tax for ep in explored_el_price]
+)
+
 for carbon_tax in explored_carbon_tax:
     if carbon_tax == 150:
         new_tech = {"CementEmitter", "HeatPump"}
@@ -50,6 +55,8 @@ for carbon_tax in explored_carbon_tax:
 
     for av_el_price in explored_el_price:
         pyhub_el_price = f"el_price_{av_el_price}"
+        if not parallel_cases.selected(f"{pyhub_carbon_tax}_{pyhub_el_price}"):
+            continue
         # Load json template
         with open(casepath / "Topology.json", "r") as json_file:
             topology = json.load(json_file)
@@ -251,6 +258,7 @@ for carbon_tax in explored_carbon_tax:
 
         pyhub[pyhub_carbon_tax][pyhub_el_price].data.model_config['reporting']['case_name'][
             'value'] = f"{pyhub_carbon_tax}_{pyhub_el_price}"
+        parallel_cases.configure(pyhub[pyhub_carbon_tax][pyhub_el_price], casepath)
         # pyhub[pyhub_el_price].data.time_series['full']['period1', 'industrial_cluster', 'CarrierData', 'heat', 'Demand'] = heat_demand
 
         pyhub[pyhub_carbon_tax][pyhub_el_price].construct_model()

@@ -4,10 +4,11 @@ import pandas as pd
 from pathlib import Path
 import numpy as np
 import os
+import parallel_cases
 
 # Technology selection (MEA vs oxyfuel, with the option of a small MEA) with a lower fixed opex of oxyfuel.
 # Same cases as main_cement.py (carbon tax vs average electricity price), but the fixed opex of oxyfuel + CPU
-# (opex_fixed_oxy in CementHybridCCS.json, fraction of the up-front capex per year) is 0.08 instead of 0.16.
+# (opex_fixed_oxy in CementHybridCCS.json, fraction of the up-front capex per year) is 0.04 instead of the baseline 0.077.
 # The baseline data (json files in dataCaseStudy_Cement) are never modified: the new value is only written in the json
 # file copied to the case study folder.
 
@@ -15,12 +16,11 @@ import os
 os.chdir(Path(__file__).resolve().parent)
 
 # Specify the path to your input data
-casepath = Path("./CaseStudy_Cement_opex_sensitivity")
+casepath = parallel_cases.get_casepath("./CaseStudy_Cement_opex_sensitivity")
 json_files_path = Path("dataCaseStudy_Cement/technologies_json")
 json_files_path_network = Path("dataCaseStudy_Cement/network_json")
 result_path = Path("dataCaseStudy_Cement/raw_results/opex_sensitivity")
 
-os.makedirs(casepath, exist_ok=True)
 adopt.create_optimization_templates(casepath)
 
 # Import data from the json file
@@ -30,10 +30,10 @@ ccs_type = info_cement["Performance"]["ccs"]["ccs_type"]
 # General input data
 possible_plants = ["Vernasca", "Robilante", "Monselice", "Fanna"]
 plant_analyzed = "Vernasca"
-opex_fixed_oxy = 0.08  # baseline: 0.16
+opex_fixed_oxy = 0.04  # baseline: 0.077
 explored_carbon_tax = [100, 150, 200, 250, 300]
 explored_el_price = [50, 100, 150, 200, 250]  # average el prices explored in the analysis
-skip_solved_cases = 1  # do not re-run cases that already have results in result_path
+skip_solved_cases = parallel_cases.skip_solved_cases(1)  # do not re-run cases that already have results in result_path
 distance_to_stor = 100
 dymanics_on = 0
 end_period = 8760
@@ -50,6 +50,10 @@ electricity_price_norm = (
 clinker_data = pd.read_excel(path_processed_data, sheet_name="clinker_production")
 clinker_demand = clinker_data[f"clinker_{plant_analyzed}"]
 
+
+parallel_cases.list_cases(
+    [f"carbon_tax_{ct}_el_price_{ep}" for ct in explored_carbon_tax for ep in explored_el_price]
+)
 
 os.makedirs(result_path, exist_ok=True)
 
@@ -270,6 +274,7 @@ def run_case(case_name, carbon_tax, av_el_price):
     pyhub[case_name] = adopt.ModelHub()
     pyhub[case_name].read_data(casepath, start_period=0, end_period=end_period)
     pyhub[case_name].data.model_config['reporting']['case_name']['value'] = case_name
+    parallel_cases.configure(pyhub[case_name], casepath)
     pyhub[case_name].construct_model()
     pyhub[case_name].construct_balances()
     pyhub[case_name].solve()
@@ -278,6 +283,8 @@ def run_case(case_name, carbon_tax, av_el_price):
 for carbon_tax in explored_carbon_tax:
     for av_el_price in explored_el_price:
         case_name = f"carbon_tax_{carbon_tax}_el_price_{av_el_price}"
+        if not parallel_cases.selected(case_name):
+            continue
         if skip_solved_cases and case_is_solved(case_name):
             print(f"Skipping {case_name}: already solved")
             continue

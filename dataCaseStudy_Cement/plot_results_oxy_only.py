@@ -56,25 +56,19 @@ for j in range(0,num_carbon_tax):
     carbon_tax_str = f"carbon_tax_{explored_carbon_tax_str[j]}"
     results_summary[carbon_tax_str] = {}
 
-    # Get all directories that contain 'carbon_tax_str' in the name
-    carbon_tax_dirs = [d for d in raw_results_path.iterdir()
-                       if d.is_dir() and carbon_tax_str in d.name]
-
-    # Sort directories by name
-    dir_results_sorted = sorted(carbon_tax_dirs)
-
-    # Get the most recent ones
-    file_names = [d.name for d in dir_results_sorted[-num_el_prices:]]
+    # Most recent results of each case, selected by case name (cases run in parallel do not finish in order)
+    file_names = []
+    for el_price in explored_el_price:
+        case_dirs = sorted(d for d in raw_results_path.glob(f"*_{carbon_tax_str}_el_price_{el_price}")
+                           if (d / "optimization_results.h5").exists())
+        if not case_dirs:
+            raise FileNotFoundError(f"No results for {carbon_tax_str}_el_price_{el_price} in {raw_results_path}")
+        file_names.append(case_dirs[-1].name)
     for i in range(0,len(file_names)):
         file_path = raw_results_path / f"{file_names[i]}/optimization_results.h5"
-
-        # Check if each explored_el_price[i] is in file_names[i]
         el_price_str = f"el_price_{explored_el_price[i]}"
         results_summary[carbon_tax_str][el_price_str] = {}
-        if f"el_price_{el_price_str}" in file_names[i]:
-            print(f"{el_price_str} found in {file_names[i]}")
-        else:
-            print(f"{el_price_str} NOT found in {file_names[i]}")
+        print(f"{carbon_tax_str}_{el_price_str}: {file_names[i]}")
 
         with h5py.File(file_path, 'r') as hdf_file:
             df_operation = pd.DataFrame(extract_datasets_from_h5group(hdf_file["operation"]))
