@@ -166,4 +166,9 @@ def write_atomic(path, text):
     path = Path(path)
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     tmp.write_text(text)
-    os.replace(tmp, path)
+    try:
+        os.replace(tmp, path)
+    except OSError:
+        # e.g. network drives that refuse to replace a file that is open (Excel): write it directly
+        tmp.unlink(missing_ok=True)
+        path.write_text(text)
