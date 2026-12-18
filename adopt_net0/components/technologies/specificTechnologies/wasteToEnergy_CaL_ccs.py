@@ -82,10 +82,11 @@ class WasteToEnergyCaLCCS(Technology):
                     var_eff = rel_eff_variation_down_conc
                     var_th_input = rel_th_input_rdf_variation_down_conc
 
+                # the relative variations are defined in the sheet as (1 - value/value_design)/(conc - conc_design), hence the minus
                 el_efficiency_cal_hourly.append(el_efficiency_design*
-                                                    (1+var_eff*(co2_concentration.iloc[t]-design_co2_conc)))
+                                                    (1-var_eff*(co2_concentration.iloc[t]-design_co2_conc)))
                 th_input_cal_hourly.append(th_input_cal_design*
-                                                    (1+var_th_input*(co2_concentration.iloc[t]-design_co2_conc)))
+                                                    (1-var_th_input*(co2_concentration.iloc[t]-design_co2_conc)))
 
                 lhv_hourly.append(function_lhv(co2_concentration.iloc[t]))
                 emission_factor_hourly.append(function_ef(co2_concentration.iloc[t]))
@@ -317,8 +318,12 @@ class WasteToEnergyCaLCCS(Technology):
                     + b_tec.var_el_cal[t]
                 )
             if car == "CO2captured":
+                if self.performance_data["co2_concentration_is_hourly"]:
+                    th_input = self.processed_coeff.time_dependent_full["th_input_cal_hourly"][t-1]
+                else:
+                    th_input = th_input_CaL
                 return (
-                    self.output[t, car] * th_input_CaL
+                    self.output[t, car] * th_input
                     == self.input[t, "wasteInRDF"] * lhv_RDF
                 )
 
