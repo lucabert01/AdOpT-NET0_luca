@@ -484,7 +484,7 @@ for dh in explored_dh_ratio_str:
             d_ccs = results_summary[dh_ratio_key][ct_key][ep_key]
 
             def get_val(item):
-                return float(item.iloc[0]) if hasattr(item, 'iloc') else float(item)
+                return float(np.asarray(item, dtype=float).ravel()[0])
 
             em_val  = get_val(d_ccs['net_emissions']) / 1000
             lf_val  = get_val(d_ccs['load_factor_ccs'])
