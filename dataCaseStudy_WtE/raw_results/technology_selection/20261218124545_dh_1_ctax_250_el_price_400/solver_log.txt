@@ -1,0 +1,89 @@
+
+Gurobi 13.0.3 (win64) logging started Fri Dec 18 12:47:23 2026
+
+Set parameter LogFile to value "dataCaseStudy_WtE\raw_results\technology_selection\20261218124545_dh_1_ctax_250_el_price_400\solver_log.txt"
+Set parameter TimeLimit to value 36000
+Set parameter MIPGap to value 0.02
+Set parameter MIPFocus to value 0
+Set parameter Threads to value 0
+Set parameter NodefileStart to value 60
+Set parameter Method to value -1
+Set parameter Heuristics to value 0.05
+Set parameter Presolve to value -1
+Set parameter BranchDir to value 0
+Set parameter LPWarmStart to value 0
+Set parameter IntFeasTol to value 1e-05
+Set parameter FeasibilityTol to value 1e-06
+Set parameter Cuts to value -1
+Set parameter NumericFocus to value 0
+Gurobi Optimizer version 13.0.3 build v13.0.3rc0 (win64 - Windows Server 2019.0 (17763.2))
+
+CPU model: Intel(R) Xeon(R) Gold 6330 CPU @ 2.00GHz, instruction set [SSE2|AVX|AVX2|AVX512]
+Thread count: 40 physical cores, 40 logical processors, using up to 32 threads
+
+Non-default parameters:
+TimeLimit  36000
+MIPGap  0.02
+LPWarmStart  0
+NodefileStart  60
+
+Optimize a model with 1191420 rows, 1217698 columns and 2733248 nonzeros (Min)
+Model fingerprint: 0x68938033
+Model has 1 linear objective coefficients
+Model has 1 SOS constraint
+Variable types: 1217694 continuous, 4 integer (4 binary)
+Coefficient statistics:
+  Matrix range     [1e-05, 4e+07]
+  Objective range  [1e+00, 1e+00]
+  Bounds range     [1e+00, 1e+09]
+  RHS range        [2e-02, 1e+07]
+Warning: Model contains large matrix coefficient range
+Warning: Model contains large bounds
+         Consider reformulating model or setting NumericFocus parameter
+         to avoid numerical issues.
+
+Presolve removed 1025065 rows and 1121386 columns
+Presolve time: 1.78s
+Presolved: 166355 rows, 96312 columns, 402752 nonzeros
+Variable types: 96307 continuous, 5 integer (5 binary)
+Performing another presolve...
+Presolve removed 85603 rows and 43770 columns
+Presolve time: 0.96s
+Deterministic concurrent LP optimizer: primal and dual simplex
+Showing primal log only...
+
+
+Root simplex log...
+
+Iteration    Objective       Primal Inf.    Dual Inf.      Time
+   42966   -2.0654545e+07   0.000000e+00   1.568007e+07      5s
+   46316   -3.3750615e+07   0.000000e+00   1.527219e+07     10s
+Concurrent spin time: 0.00s
+
+Solved with dual simplex
+
+Root simplex log...
+
+Iteration    Objective       Primal Inf.    Dual Inf.      Time
+   29652   -4.1361808e+07   0.000000e+00   0.000000e+00     11s
+
+Root relaxation: objective -4.136181e+07, 29652 iterations, 7.10 seconds (7.49 work units)
+
+    Nodes    |    Current Node    |     Objective Bounds      |     Work
+ Expl Unexpl |  Obj  Depth IntInf | Incumbent    BestBd   Gap | It/Node Time
+
+     0     0 -4.136e+07    0    3          - -4.136e+07      -     -   10s
+     0     0 -4.136e+07    0    3          - -4.136e+07      -     -   11s
+     0     2 -4.136e+07    0    3          - -4.136e+07      -     -   11s
+*    4     3               2    -2.67228e+07 -3.355e+07  25.6%  4735   14s
+     7     0     cutoff    3      -2.672e+07 -3.177e+07  18.9%  4636   16s
+*    8     0               3    -3.09029e+07 -3.090e+07  0.00%  4428   16s
+
+Explored 9 nodes (65074 simplex iterations) in 16.86 seconds (22.21 work units)
+Thread count was 32 (of 40 available processors)
+
+Solution count 2: -3.09029e+07 -2.67228e+07 
+No other solutions better than -3.09029e+07
+
+Optimal solution found (tolerance 2.00e-02)
+Best objective -3.090287663460e+07, best bound -3.090287663460e+07, gap 0.0000%
