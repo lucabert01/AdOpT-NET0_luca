@@ -1,7 +1,7 @@
 import subprocess, os, sys
 
 mains = ["main_cement.py", "main_WtE_CaL.py", "main_WtE_MEA.py", "main_WtE_MEA_timeless.py", "main_WtE_technology_selection.py"]
-mains = ["main_cement_oxy_only.py", "main_cement.py"]#, "main_cement_flexible_ops.py"]
+mains = ["main_cement_oxy_only.py", "main_cement.py", "main_cement_capex_sensitivity.py", "main_cement_opex_sensitivity.py"]
 processes = []
 env = os.environ.copy()
 
