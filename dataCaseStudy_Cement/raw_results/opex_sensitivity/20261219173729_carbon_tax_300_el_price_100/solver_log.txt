@@ -1,0 +1,88 @@
+
+Gurobi 13.0.3 (win64) logging started Sat Dec 19 17:39:08 2026
+
+Set parameter LogFile to value "dataCaseStudy_Cement\raw_results\opex_sensitivity\20261219173729_carbon_tax_300_el_price_100\solver_log.txt"
+Set parameter TimeLimit to value 36000
+Set parameter MIPGap to value 0.02
+Set parameter MIPFocus to value 0
+Set parameter Threads to value 0
+Set parameter NodefileStart to value 60
+Set parameter Method to value -1
+Set parameter Heuristics to value 0.05
+Set parameter Presolve to value -1
+Set parameter BranchDir to value 0
+Set parameter LPWarmStart to value 0
+Set parameter IntFeasTol to value 1e-05
+Set parameter FeasibilityTol to value 1e-06
+Set parameter Cuts to value -1
+Set parameter NumericFocus to value 0
+Gurobi Optimizer version 13.0.3 build v13.0.3rc0 (win64 - Windows Server 2019.0 (17763.2))
+
+CPU model: Intel(R) Xeon(R) Gold 6330 CPU @ 2.00GHz, instruction set [SSE2|AVX|AVX2|AVX512]
+Thread count: 40 physical cores, 40 logical processors, using up to 32 threads
+
+Non-default parameters:
+TimeLimit  36000
+MIPGap  0.02
+LPWarmStart  0
+NodefileStart  60
+
+Optimize a model with 1200185 rows, 1130104 columns and 2706983 nonzeros (Min)
+Model fingerprint: 0xc589f917
+Model has 1 linear objective coefficients
+Model has 2 SOS constraints
+Variable types: 1095060 continuous, 35044 integer (35044 binary)
+Coefficient statistics:
+  Matrix range     [1e-05, 2e+07]
+  Objective range  [1e+00, 1e+00]
+  Bounds range     [1e+00, 1e+08]
+  RHS range        [1e+00, 2e+07]
+Warning: Model contains large matrix coefficient range
+         Consider reformulating model or setting NumericFocus parameter
+         to avoid numerical issues.
+
+Presolve removed 1032380 rows and 1055592 columns
+Presolve time: 1.78s
+Presolved: 167805 rows, 74512 columns, 404497 nonzeros
+Variable types: 48225 continuous, 26287 integer (26287 binary)
+Performing another presolve...
+Presolve removed 123063 rows and 55859 columns
+Presolve time: 3.70s
+Found heuristic solution: objective 1.122751e+08
+
+Deterministic concurrent LP optimizer: primal and dual simplex (primal and dual model)
+Showing primal log only...
+
+Root relaxation presolved: 44736 rows, 18648 columns, 115567 nonzeros
+
+
+Root simplex log...
+
+Iteration    Objective       Primal Inf.    Dual Inf.      Time
+       0    2.2152690e+08   0.000000e+00   4.667091e+07      7s
+Warning: Markowitz tolerance tightened to 0.5
+Concurrent spin time: 0.02s
+
+Solved with dual simplex
+
+Root relaxation: objective 5.210348e+07, 16472 iterations, 2.07 seconds (2.59 work units)
+
+    Nodes    |    Current Node    |     Objective Bounds      |     Work
+ Expl Unexpl |  Obj  Depth IntInf | Incumbent    BestBd   Gap | It/Node Time
+
+     0     0 5.2103e+07    0    4 1.1228e+08 5.2103e+07  53.6%     -    9s
+H    0     0                    5.704617e+07 5.2103e+07  8.66%     -    9s
+
+Cutting planes:
+  Gomory: 1
+  MIR: 1845
+  RLT: 1000
+
+Explored 1 nodes (16472 simplex iterations) in 14.26 seconds (10.59 work units)
+Thread count was 32 (of 40 available processors)
+
+Solution count 2: 5.70462e+07 1.12275e+08 
+
+Optimal solution found (tolerance 2.00e-02)
+Warning: max constraint violation (1.8090e-06) exceeds tolerance
+Best objective 5.704616535952e+07, best bound 5.704616535951e+07, gap 0.0000%
