@@ -382,7 +382,7 @@ for tec_str in explored_tec_str:
                     color='#222A6A', linewidth=0.7, label='Production', zorder=2)
 
             # Delta cost annotation — subtle, bottom-left
-            delta_cost = float(entry['delta_cost_abatement'])
+            delta_cost = float(entry['delta_cost_abatement'].iloc[0])
             ax.annotate(
                 r"$\Delta CCA = $" + f"${delta_cost:.0f}$" + r"€/tCO$_2$",
                 xy=(0.03, 0.06),
@@ -421,7 +421,7 @@ ax.fill_between(time_axis, entry['hourly_clinker_demand'],
 ax.plot(time_axis, entry['hourly_clinker_output'],
         color='#222A6A', linewidth=0.7, label='Production', zorder=2)
 
-delta_cost = float(entry['delta_cost_abatement'])
+delta_cost = float(entry['delta_cost_abatement'].iloc[0])
 
 ax.set_ylim(0, 125)
 ax.set_xlabel("Time [h]")
@@ -445,7 +445,7 @@ for std_str in explored_std_el_str:
     x = [float(ep) for ep in explored_el_price_str]
     y = [results_summary["mea"][f"std_{std_str}"][f"el_price_{ep}"]['fract_hours_prod_shifting'] * 100
          for ep in explored_el_price_str]
-    deltas = [float(results_summary["mea"][f"std_{std_str}"][f"el_price_{ep}"]['delta_cost_abatement'])
+    deltas = [float(results_summary["mea"][f"std_{std_str}"][f"el_price_{ep}"]['delta_cost_abatement'].iloc[0])
               for ep in explored_el_price_str]
     actual_std_percent = 26.5 if std_str == '1' else 53
     ax.plot(x, y, color=colors[std_str], marker='o', markersize=3,
