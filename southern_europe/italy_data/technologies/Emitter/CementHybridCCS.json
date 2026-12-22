@@ -42,15 +42,15 @@
           30690000
         ]
       },
-      "opex_fixed_MEA": 0.02,
-      "opex_fixed_oxy": 0.16,
+      "opex_fixed_MEA": 0.017,
+      "opex_fixed_oxy": 0.077,
       "opex_var_MEA": 7.3,
       "opex_var_oxy": 6.1
     },
     "opex_variable": 0,
     "opex_fixed": 0,
     "discount_rate": 0.08,
-    "lifetime": 25,
+    "lifetime": 20,
     "decommission_cost": 0
   },
   "Performance": {

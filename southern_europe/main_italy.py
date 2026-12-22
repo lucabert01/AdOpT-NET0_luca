@@ -200,11 +200,12 @@ SCENARIOS = [
      "tech_for_waste": ["WasteToEnergyEmitter", "WasteCaL_CCS"],
      "objective": "costs",
      "carbon_tax": 175,
-     # Rerun 2026-12-04: the 2026-12-01 run (corrected MEA data) hit the time
-     # limit at a 1.77% gap. Starts from that run's full solution (design and
-     # operation), which matches the current data, so Gurobi has it as incumbent
-     # right away. Same for c_inj_min95 and the wasteCaL run below.
-     "warmstart": "tax175_costs_technology_selection"},
+     # Rerun 2026-12-22 with the corrected CaL capex (about 25% lower) and the
+     # updated CementHybridCCS opex (oxy 7.7%, MEA 1.7%) and lifetime (20 y):
+     # design only, since the source run's cost variables were computed with
+     # the old costs and no longer satisfy the cost constraints.
+     "warmstart": "tax175_costs_technology_selection",
+     "warmstart_design_only": True},
     {"name": "technology_selection",
      "tech_for_cement": ["CementEmitter", "CementHybridCCS"],
      "tech_for_waste": ["WasteToEnergyEmitter", "WasteCaL_CCS"],
@@ -241,11 +242,13 @@ SCENARIOS = [
      "tech_for_waste": ["WasteToEnergyEmitter", "WasteCaL_CCS"],
      "ccs_retrofit_disabled": ["WasteToEnergyEmitter"],
      "objective": "emissions_minC",
-     # Rerun 2026-12-04 from the 2026-12-01 run's full solution (its cost stage hit
-     # the time limit at 1.96%). The cost stage starts from it too: in that run the
-     # start handed over from the emission-minimizing solve was rejected (constraint
-     # violated by 4.6e-5), so the cost stage began without an incumbent.
+     # The cost stage starts from the source run too: in the 2026-12-01 run the
+     # start handed over from the emission-minimizing solve was rejected
+     # (constraint violated by 4.6e-5), so the cost stage began without an
+     # incumbent. Design only since the 2026-12-22 rerun (new CaL capex and
+     # CementHybridCCS opex/lifetime, see tax175 above).
      "warmstart": "tax250_emissions_minC_technology_selection_wasteCaL",
+     "warmstart_design_only": True,
      "warmstart_cost_stage": True},
     # Same choice set as technology_selection, but the permanent storage sink must
     # inject at a near-constant rate (between 85% resp. 95% and 100% of its
